@@ -12,7 +12,12 @@ import os from "node:os";
 import path from "node:path";
 
 import type { AnyOcrResult } from "../core/base-paddle-ocr.service.js";
-import { DEFAULT_MODEL_URLS, MODEL_PRESETS, UNWARPING_MODEL_URL } from "../index.js";
+import {
+  DEFAULT_MODEL_URLS,
+  DOCUMENT_MODEL_URLS,
+  MODEL_PRESETS,
+  UNWARPING_MODEL_URL,
+} from "../index.js";
 import { PaddleOcrService } from "../processor/paddle-ocr.service.js";
 import {
   CliError,
@@ -174,6 +179,7 @@ export async function runDownloadModels(values: CliValues): Promise<void> {
   await PaddleOcrService.downloadModels({
     verbose: !values.quiet,
     unwarping: Boolean(values.unwarp),
+    document: Boolean(values.document),
   });
   logStderr("Models cached.", Boolean(values.quiet));
 }
@@ -197,6 +203,8 @@ export function runModels(values: CliValues): void {
       enabled: built.unwarping?.enabled ?? false,
       model: built.model?.unwarping ?? UNWARPING_MODEL_URL,
     },
+    // The `document` command always loads these; no other command does.
+    document: { models: DOCUMENT_MODEL_URLS },
     strategy: built.recognition?.strategy ?? "per-box",
     engine: built.processing?.engine ?? "opencv",
     executionProviders: built.session?.executionProviders ?? ["cpu"],

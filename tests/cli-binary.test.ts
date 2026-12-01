@@ -71,6 +71,7 @@ describe("binary build targets", () => {
       }
       expect(src).toContain(`"${target.ortMain}", "1.27.0-${target.key}"`);
       expect(src).toContain(`await import("../src/cli/index.js")`);
+      expect(src).toContain(`@embedpdf/pdfium/dist/pdfium.wasm" with { type: "file" }`);
     }
   });
 
