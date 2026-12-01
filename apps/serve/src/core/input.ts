@@ -2,8 +2,13 @@ import type { Context } from "hono";
 import * as v from "valibot";
 import { config } from "./config.js";
 import { badGateway, badRequest, payloadTooLarge } from "./errors.js";
-import type { OcrOptions } from "./schemas.js";
-import { jsonOcrSchema, multipartOcrOptionsSchema } from "./schemas.js";
+import type { DocumentRequestOptions, OcrOptions } from "./schemas.js";
+import {
+  jsonDocumentSchema,
+  jsonOcrSchema,
+  multipartDocumentOptionsSchema,
+  multipartOcrOptionsSchema,
+} from "./schemas.js";
 import { describeIssues } from "./validate.js";
 
 const tooBig = () =>
@@ -92,12 +97,16 @@ async function fetchHttps(source: string): Promise<ArrayBuffer> {
   return buf;
 }
 
+/** Bytes behind a `source` string, of any type. Local paths are rejected. */
+async function resolveBytes(source: string): Promise<ArrayBuffer> {
+  if (source.startsWith("data:")) return decodeDataUri(source);
+  if (source.startsWith("https://")) return fetchHttps(source);
+  throw badRequest("source must be an https URL or a data: URI (local paths are not allowed)");
+}
+
 /** Resolve a `source` string to image bytes. Local paths and non-images rejected. */
 export async function resolveSource(source: string): Promise<ArrayBuffer> {
-  let buf: ArrayBuffer;
-  if (source.startsWith("data:")) buf = decodeDataUri(source);
-  else if (source.startsWith("https://")) buf = await fetchHttps(source);
-  else throw badRequest("source must be an https URL or a data: URI (local paths are not allowed)");
+  const buf = await resolveBytes(source);
   assertImage(buf);
   return buf;
 }
@@ -107,6 +116,34 @@ function parseOrThrow<S extends v.GenericSchema>(schema: S, input: unknown): v.I
   const result = v.safeParse(schema, input);
   if (!result.success) throw badRequest(`Validation failed - ${describeIssues(result.issues)}`);
   return result.output;
+}
+
+/** An uploaded document, by what its first bytes say it is. */
+export type DocumentInput = { kind: "image" | "pdf"; bytes: ArrayBuffer };
+
+function classifyDocument(bytes: ArrayBuffer): DocumentInput {
+  const isPdf = new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-";
+  if (!isPdf) assertImage(bytes);
+  return { kind: isPdf ? "pdf" : "image", bytes };
+}
+
+/** Read one image or PDF and its options: multipart `file`, or JSON `{ source, ...opts }`. */
+export async function readDocument(
+  c: Context
+): Promise<{ input: DocumentInput; opts: DocumentRequestOptions }> {
+  if ((c.req.header("content-type") ?? "").includes("multipart/form-data")) {
+    const { file, ...fields } = await c.req.parseBody();
+    if (!(file instanceof File)) throw badRequest("multipart body must include a 'file' field");
+    if (file.size > config.maxUploadBytes) throw tooBig();
+    const opts = parseOrThrow(multipartDocumentOptionsSchema, fields);
+    return { input: classifyDocument(await file.arrayBuffer()), opts };
+  }
+
+  const json = await c.req.json().catch(() => {
+    throw badRequest("Invalid JSON body");
+  });
+  const { source, ...opts } = parseOrThrow(jsonDocumentSchema, json);
+  return { input: classifyDocument(await resolveBytes(source)), opts };
 }
 
 /** Read a single image: multipart `file` field, or JSON `{ source, ...opts }`. */

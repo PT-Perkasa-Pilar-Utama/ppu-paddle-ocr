@@ -28,7 +28,7 @@ ENV NODE_ENV=production \
 
 COPY package.json bun.lock ./
 RUN bun install --production --ignore-scripts \
-  && bun add onnxruntime-node --ignore-scripts \
+  && bun add onnxruntime-node @embedpdf/pdfium@^2.15.1 --ignore-scripts \
   && bun pm trust onnxruntime-node
 COPY apps/serve/package.json apps/serve/bun.lock apps/serve/
 RUN cd apps/serve && bun install --production

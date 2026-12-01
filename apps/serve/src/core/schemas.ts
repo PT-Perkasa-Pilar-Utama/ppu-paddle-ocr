@@ -60,6 +60,37 @@ export const jsonOcrSchema = v.pipe(
   v.metadata({ ref: "OcrJsonRequest" })
 );
 
+/** Options of one document request; each stage defaults to on. */
+export const documentOptionsSchema = v.object({
+  engine,
+  orientation: v.optional(v.boolean()),
+  textlineOrientation: v.optional(v.boolean()),
+  tables: v.optional(v.boolean()),
+  formulas: v.optional(v.boolean()),
+  includeFurniture: v.optional(v.boolean()),
+  unwarp,
+  password: v.optional(v.pipe(v.string(), v.description("Password of an encrypted PDF."))),
+});
+export type DocumentRequestOptions = v.InferOutput<typeof documentOptionsSchema>;
+
+/** The same options read from multipart form fields. */
+export const multipartDocumentOptionsSchema = v.object({
+  engine,
+  orientation: formBoolean,
+  textlineOrientation: formBoolean,
+  tables: formBoolean,
+  formulas: formBoolean,
+  includeFurniture: formBoolean,
+  unwarp: formBoolean,
+  password: v.optional(v.string()),
+});
+
+/** JSON body for the document pipeline. */
+export const jsonDocumentSchema = v.pipe(
+  v.object({ ...documentOptionsSchema.entries, source }),
+  v.metadata({ ref: "DocumentJsonRequest" })
+);
+
 /** JSON body for detection-only inference. */
 export const jsonDetectSchema = v.pipe(
   v.object({ engine, unwarp, source }),
@@ -121,6 +152,23 @@ export const multipartDetectSchema = {
   required: ["file"],
 };
 
+/** Multipart body for the document pipeline. */
+export const multipartDocumentSchema = {
+  type: "object" as const,
+  properties: {
+    file: binaryFile,
+    engine: multipartOptions.engine,
+    orientation: { type: "boolean" as const },
+    textlineOrientation: { type: "boolean" as const },
+    tables: { type: "boolean" as const },
+    formulas: { type: "boolean" as const },
+    includeFurniture: { type: "boolean" as const },
+    unwarp: multipartOptions.unwarp,
+    password: { type: "string" as const },
+  },
+  required: ["file"],
+};
+
 // --- Response schemas ---
 
 const boxSchema = v.object({
@@ -142,6 +190,31 @@ export const ocrResultSchema = v.pipe(
     results: v.optional(v.array(recognitionItemSchema)),
   }),
   v.metadata({ ref: "OcrResult" })
+);
+
+export const documentResultSchema = v.pipe(
+  v.object({
+    pages: v.array(
+      v.object({
+        markdown: v.string(),
+        text: v.string(),
+        rotation: v.picklist([0, 90, 180, 270]),
+        blocks: v.array(
+          v.looseObject({
+            type: v.picklist(["text", "table", "formula", "figure"]),
+            label: v.string(),
+            box: boxSchema,
+            text: v.string(),
+          })
+        ),
+        pageNumber: v.optional(v.pipe(v.number(), v.description("PDF only, as are all below."))),
+        width: v.optional(v.number()),
+        height: v.optional(v.number()),
+        source: v.optional(v.picklist(["text-layer", "ocr"])),
+      })
+    ),
+  }),
+  v.metadata({ ref: "DocumentResult" })
 );
 
 export const detectResultSchema = v.pipe(
@@ -174,6 +247,7 @@ export const modelsSchema = v.pipe(
     strategies: v.array(v.string()),
     default: v.object({ engine: v.string(), strategy: v.string() }),
     unwarping: v.object({ enabled: v.boolean() }),
+    document: v.object({ enabled: v.boolean() }),
     executionProviders: v.array(v.string()),
   }),
   v.metadata({ ref: "Models" })

@@ -14,7 +14,8 @@
     "noImplicitOverride": true,
     "types": ["bun"],
     "paths": {
-      "ppu-paddle-ocr": ["../../src/index.ts"]
+      "ppu-paddle-ocr": ["../../src/index.ts"],
+      "ppu-paddle-ocr/pdf": ["../../src/pdf/index.ts"]
     },
     "noEmit": true
   },

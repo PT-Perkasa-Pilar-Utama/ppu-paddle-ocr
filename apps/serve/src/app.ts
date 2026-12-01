@@ -9,7 +9,11 @@ import { requestId } from "hono/request-id";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { openAPIRouteHandler } from "hono-openapi";
-import { multipartDetectSchema, multipartOcrSchema } from "./core/schemas.js";
+import {
+  multipartDetectSchema,
+  multipartDocumentSchema,
+  multipartOcrSchema,
+} from "./core/schemas.js";
 import { failure } from "./core/api-response.js";
 import { config } from "./core/config.js";
 import { HttpError, sendError } from "./core/errors.js";
@@ -18,6 +22,7 @@ import { rateLimiter } from "./core/middleware.js";
 import { QueueFullError } from "./core/queue.js";
 import type { Env } from "./core/types.js";
 import * as detect from "./modules/detect/index.js";
+import * as document from "./modules/document/index.js";
 import * as health from "./modules/health/index.js";
 import * as metrics from "./modules/metrics/index.js";
 import * as models from "./modules/models/index.js";
@@ -61,6 +66,7 @@ for (const slice of [
   models,
   recognize,
   detect,
+  document,
   recognizeBatch,
   recognizeStream,
   recognizeAsync,
@@ -88,6 +94,7 @@ if (config.docsEnabled) {
           schemas: {
             OcrMultipartRequest: multipartOcrSchema,
             DetectMultipartRequest: multipartDetectSchema,
+            DocumentMultipartRequest: multipartDocumentSchema,
           },
           securitySchemes: {
             Bearer: {

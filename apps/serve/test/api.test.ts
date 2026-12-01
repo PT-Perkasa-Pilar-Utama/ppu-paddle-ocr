@@ -163,6 +163,12 @@ describe("POST /v1/ocr input validation (pre-inference)", () => {
   });
 });
 
+test("/v1/document names the setting when the pipeline is off", async () => {
+  const response = await app.request("/v1/document", { method: "POST" });
+  expect(response.status).toBe(400);
+  expect(JSON.stringify(await response.json())).toContain("DOCUMENT_ENABLED=true");
+});
+
 describe("unwarping (server started without UNWARPING_ENABLED)", () => {
   // A 1x1 PNG: it passes the image sniff, and the request is rejected before
   // any model loads.

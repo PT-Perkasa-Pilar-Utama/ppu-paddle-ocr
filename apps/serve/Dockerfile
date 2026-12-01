@@ -14,7 +14,7 @@ COPY package.json bun.lock ./
 # --ignore-scripts skips the root `prepare: lefthook install` (lefthook is a devDep, absent in
 # --production); the onnxruntime native binary is then built via `bun pm trust`.
 RUN bun install --production --ignore-scripts \
-  && bun add onnxruntime-node --ignore-scripts \
+  && bun add onnxruntime-node @embedpdf/pdfium@^2.15.1 --ignore-scripts \
   && bun pm trust onnxruntime-node
 # Serve app: only hono + valibot at runtime (its lib deps are devDeps that resolve
 # from the root node_modules above).
