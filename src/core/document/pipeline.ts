@@ -20,6 +20,7 @@ import { assembleBlocks, moveBlock } from "./assemble.js";
 import { labelPageNumbers } from "./furniture.js";
 import { shareInside } from "./geometry.js";
 import { blocksToMarkdown } from "./markdown.js";
+import { contradictsKnownText } from "./plain-formula.js";
 import type { DocumentItem, DocumentResult } from "./types.js";
 
 /** Below this score the page is left as it is: a wrong turn makes it unreadable. */
@@ -92,6 +93,15 @@ function pickStage<T>(
   return wanted ? stage : null;
 }
 
+function isInFormula(item: RecognitionResult, box: Box): boolean {
+  return shareInside(item.box, box) >= FORMULA_TEXT_SHARE;
+}
+
+/** The known text a formula in this box replaces. */
+function knownTextIn(source: DocumentTextSource, box: Box): string[] {
+  return (source.known ?? []).filter((item) => isInFormula(item, box)).map((item) => item.text);
+}
+
 /** Runs the document stages on one page and assembles the result. */
 export class DocumentPipeline {
   public constructor(
@@ -115,8 +125,8 @@ export class DocumentPipeline {
       for (const region of regions) {
         if (region.label !== "display_formula" && region.label !== "inline_formula") continue;
         const { latex, confidence } = await formulas.run(page.canvas, region.box);
-        // An empty reading stays with the text stage, so nothing is lost.
-        if (latex === "") continue;
+        // An empty or a wrong reading stays with the text stage, so nothing is lost.
+        if (latex === "" || contradictsKnownText(latex, knownTextIn(source, region.box))) continue;
         const reading = { text: latex, confidence, box: region.box };
         formulaReadings.set(region, reading);
         if (region.label === "inline_formula") inline.push({ ...reading, kind: "formula" });
@@ -213,7 +223,7 @@ export class DocumentPipeline {
     options: RecognizeDocumentOptions
   ): Promise<RecognitionResult[]> {
     const known = (source.known ?? []).filter(
-      (item) => !formulaBoxes.some((box) => shareInside(item.box, box) >= FORMULA_TEXT_SHARE)
+      (item) => !formulaBoxes.some((box) => isInFormula(item, box))
     );
     const lines = pickStage(this.stages.textlineOrientation, "textlineOrientation", options);
     const hooks: RecognitionHooks = lines

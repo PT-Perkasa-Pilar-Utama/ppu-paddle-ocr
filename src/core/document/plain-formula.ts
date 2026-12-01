@@ -23,6 +23,7 @@ const COMPARISON = /^[<>=]$/;
 const LETTER = /^[A-Za-z]$/;
 const DIGIT = /\d/;
 const SPACES = / {2,}/g;
+const NUMBER = /\d[\d.,]*\d|\d/gu;
 const LETTER_THEN_COMPARISON = /^[A-Za-z] [<>=\u2264\u2265] /;
 
 /**
@@ -57,4 +58,17 @@ export function plainFormula(latex: string): string | null {
   const plain = text.replace(SPACES, " ").trim();
   if (!DIGIT.test(plain)) return null;
   return !hasLetter || LETTER_THEN_COMPARISON.test(plain) ? plain : null;
+}
+
+/**
+ * True when a formula that is only numbers has a number the known text on the
+ * same place does not have. The formula model read "-0.008" as "10.008", at
+ * 0.95 confidence, where the PDF had "0.008". Signs are not compared, because
+ * fonts often cannot decode them.
+ */
+export function contradictsKnownText(latex: string, known: readonly string[]): boolean {
+  const plain = plainFormula(latex);
+  if (plain === null || known.length === 0) return false;
+  const numbers = new Set(known.flatMap((text) => text.match(NUMBER) ?? []));
+  return (plain.match(NUMBER) ?? []).some((number) => !numbers.has(number));
 }

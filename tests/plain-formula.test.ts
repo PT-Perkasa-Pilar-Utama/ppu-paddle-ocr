@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { fillCells } from "../src/core/document/assemble.js";
-import { plainFormula } from "../src/core/document/plain-formula.js";
+import { contradictsKnownText, plainFormula } from "../src/core/document/plain-formula.js";
 import type { DocumentItem } from "../src/core/document/types.js";
 
 describe("formulas that are only numbers", () => {
@@ -39,6 +39,27 @@ describe("formulas that are only numbers", () => {
     "",
   ])("%p stays a formula", (latex) => {
     expect(plainFormula(latex)).toBeNull();
+  });
+});
+
+describe("a formula and the known text in its place", () => {
+  // The model read this minus sign as a 1. The PDF also has a 6 for the plus-minus sign.
+  const misread = "1 0 . 0 0 8 \\, \\pm \\, 0 . 0 0 2";
+
+  test("a number the known text does not have is a contradiction", () => {
+    expect(contradictsKnownText(misread, ["0.008", "6", "0.002"])).toBe(true);
+    expect(contradictsKnownText(misread, ["-0.008", "6", "0.002"])).toBe(true);
+  });
+
+  test("the same numbers are not, whatever the signs and symbols", () => {
+    const formula = "- 0 . 0 0 8 \\, \\pm \\, 0 . 0 0 2";
+    expect(contradictsKnownText(formula, ["0.008", "6", "0.002"])).toBe(false);
+    expect(contradictsKnownText("P < 0 . 0 0 1", ["P", ",", "0.001"])).toBe(false);
+  });
+
+  test("without known text, or for other formulas, there is nothing to compare", () => {
+    expect(contradictsKnownText(misread, [])).toBe(false);
+    expect(contradictsKnownText("x ^ { 2 }", ["y3"])).toBe(false);
   });
 });
 
