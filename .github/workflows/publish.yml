@@ -55,7 +55,7 @@ jobs:
       # Block the release on any High/Critical advisory in a dependency.
       # Mirrors the SCA gate that runs on every PR in ci.yml.
       - name: SCA scan (block on vulnerable dependencies)
-        uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             --lockfile=./bun.lock
@@ -113,7 +113,7 @@ jobs:
       # consumers can audit each version's dependency set.
       - name: Generate and attach SBOM
         if: github.event_name == 'release'
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           format: cyclonedx-json
           artifact-name: ppu-paddle-ocr-sbom.cyclonedx.json
@@ -130,7 +130,7 @@ jobs:
 
       - name: Install cosign
         if: github.event_name == 'release'
-        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Keyless signing via OIDC (Sigstore/Fulcio) - no long-lived keys; uses the
       # id-token: write permission. cosign 3.x emits one .sigstore.json bundle
