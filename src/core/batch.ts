@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
+import type { BatchControlOptions, SessionOptions } from "../interface.js";
+
 /**
  * Bounded-concurrency orchestration used by `batchRecognize` /
- * `batchRecognizeStream`. Kept platform-agnostic and free of any OCR types so
+ * `batchRecognizeStream`, and by their document variants. Kept platform-agnostic and free of any OCR types so
  * it can be unit-tested in isolation.
  */
 
@@ -230,4 +232,63 @@ export function resolveConcurrency(
   });
 
   return usesAccelerator ? 1 : DEFAULT_CPU_CONCURRENCY;
+}
+
+type BatchInputs<I> = Iterable<I> | AsyncIterable<I>;
+type Providers = SessionOptions["executionProviders"];
+
+function poolOptions<I>(
+  inputs: BatchInputs<I>,
+  options: BatchControlOptions | undefined,
+  providers: Providers
+): RunPoolOptions {
+  return {
+    concurrency: resolveConcurrency(options?.concurrency, providers),
+    settle: options?.settle ?? false,
+    signal: options?.signal,
+    onProgress: options?.onProgress,
+    total: Array.isArray(inputs) ? inputs.length : undefined,
+  };
+}
+
+/** Run `task` over every input; results keep the order of the inputs. */
+export async function collectBatch<I, O>(
+  inputs: BatchInputs<I>,
+  options: BatchControlOptions | undefined,
+  providers: Providers,
+  task: (input: I) => Promise<O>
+): Promise<O[] | BatchItemResult<O>[]> {
+  const collected: BatchItemResult<O>[] = [];
+  await runPool<I, O>(inputs, poolOptions(inputs, options, providers), task, (result) => {
+    collected[result.index] = result;
+  });
+
+  if (options?.settle) return collected;
+  // SAFETY: unreachable. Without `settle`, runPool rethrows the first
+  // rejection, so a rejected entry cannot reach this map.
+  return collected.map((item) => (item.status === "fulfilled" ? item.value : (undefined as never)));
+}
+
+/** Run `task` over every input; results come in the order they finish. */
+export async function* streamBatch<I, O>(
+  inputs: BatchInputs<I>,
+  options: BatchControlOptions | undefined,
+  providers: Providers,
+  task: (input: I) => Promise<O>
+): AsyncGenerator<BatchItemResult<O>> {
+  const queue = createAsyncQueue<BatchItemResult<O>>();
+
+  const pump = (async () => {
+    try {
+      await runPool<I, O>(inputs, poolOptions(inputs, options, providers), task, (result) =>
+        queue.push(result)
+      );
+      queue.close();
+    } catch (error) {
+      queue.fail(error);
+    }
+  })();
+
+  yield* queue.drain();
+  await pump;
 }

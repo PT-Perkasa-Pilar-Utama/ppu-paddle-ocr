@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 PT Perkasa Pilar Utama
+
+import type { Box } from "../../interface.js";
+import type { LayoutRegion } from "../layout/layout.service.js";
+import type { RecognitionResult } from "../base-recognition.service.js";
+import { groupResultsByLine } from "../recognition/line-grouping.js";
+import type { TableCellSlot, TableStructure } from "../table/structure.js";
+import { shareInside, unionBox } from "./geometry.js";
+import { tableHtml } from "./markdown.js";
+import type { DocumentBlock, DocumentItem, TableCell } from "./types.js";
+
+/** Text belongs to a region when at least this share of its box is inside. */
+const MIN_SHARE = 0.5;
+
+/** What the table and formula stages read for a region; regions they skipped are absent. */
+export type RegionReadings = {
+  tables: ReadonlyMap<LayoutRegion, TableStructure>;
+  formulas: ReadonlyMap<LayoutRegion, RecognitionResult>;
+};
+
+function byPosition(a: { box: Box }, b: { box: Box }): number {
+  return a.box.y - b.box.y || a.box.x - b.box.x;
+}
+
+/** Group items into lines. The grouping expects them from top to bottom. */
+export function toLines(items: readonly DocumentItem[]): DocumentItem[][] {
+  const byResult = new Map<RecognitionResult, DocumentItem>(items.map((item) => [item, item]));
+  return groupResultsByLine([...items].sort(byPosition)).lines.map((line) =>
+    line.flatMap((result) => byResult.get(result) ?? [])
+  );
+}
+
+/** Lines as plain text, with formulas as bare LaTeX. */
+function linesText(lines: readonly DocumentItem[][]): string {
+  return lines.map((line) => line.map((item) => item.text).join(" ")).join("\n");
+}
+
+function centreDistance(a: Box, b: Box): number {
+  return Math.hypot(
+    a.x + a.width / 2 - (b.x + b.width / 2),
+    a.y + a.height / 2 - (b.y + b.height / 2)
+  );
+}
+
+/** Put each item in the cell that holds most of it, or else in the nearest cell. */
+export function fillCells(
+  slots: readonly TableCellSlot[],
+  items: readonly DocumentItem[]
+): TableCell[] {
+  const contents = new Map<TableCellSlot, DocumentItem[]>(slots.map((slot) => [slot, []]));
+  for (const item of items) {
+    let best: TableCellSlot | undefined;
+    let bestShare = 0;
+    for (const slot of slots) {
+      const share = shareInside(item.box, slot.box);
+      if (share > bestShare) [best, bestShare] = [slot, share];
+    }
+    if (!best) {
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const slot of slots) {
+        const distance = centreDistance(item.box, slot.box);
+        if (distance < nearest) [best, nearest] = [slot, distance];
+      }
+    }
+    if (best) contents.get(best)?.push(item);
+  }
+  return slots.map((slot) => ({ ...slot, text: linesText(toLines(contents.get(slot) ?? [])) }));
+}
+
+/** Each region's items, and the items no region holds. */
+type AssignedItems = { held: Map<LayoutRegion, DocumentItem[]>; loose: DocumentItem[] };
+
+function assignItems(
+  regions: readonly LayoutRegion[],
+  items: readonly DocumentItem[]
+): AssignedItems {
+  const held = new Map<LayoutRegion, DocumentItem[]>(regions.map((region) => [region, []]));
+  const loose: DocumentItem[] = [];
+  for (const item of items) {
+    let best: LayoutRegion | undefined;
+    let bestShare = 0;
+    for (const region of regions) {
+      const share = shareInside(item.box, region.box);
+      if (share > bestShare) [best, bestShare] = [region, share];
+    }
+    if (best && bestShare >= MIN_SHARE) held.get(best)?.push(item);
+    else loose.push(item);
+  }
+  return { held, loose };
+}
+
+function buildBlock(
+  region: LayoutRegion,
+  items: readonly DocumentItem[],
+  readings: RegionReadings
+): DocumentBlock | null {
+  const { label, box } = region;
+  const formula = readings.formulas.get(region);
+  if (formula && formula.text !== "") {
+    const { text, confidence } = formula;
+    return { type: "formula", label, box, text, latex: text, confidence };
+  }
+
+  const lines = toLines(items);
+  const text = linesText(lines);
+  const table = readings.tables.get(region);
+  if (table && table.cells.length > 0) {
+    const cells = fillCells(table.cells, items);
+    return {
+      type: "table",
+      label,
+      box,
+      text,
+      cells,
+      html: tableHtml(cells),
+      confidence: table.score,
+    };
+  }
+  if (label === "image" || label === "chart" || label === "seal") {
+    return { type: "figure", label, box, text, lines };
+  }
+  return lines.length > 0 ? { type: "text", label, box, text, lines } : null;
+}
+
+/** True when the two boxes share some horizontal extent, so one is above the other. */
+function sameColumn(a: Box, b: Box): boolean {
+  return Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x);
+}
+
+/**
+ * Where text outside every region belongs: after the last block above it in
+ * its column, else before the first block of its column, else at the end.
+ */
+function looseIndex(line: Box, blocks: readonly DocumentBlock[]): number {
+  const middle = line.y + line.height / 2;
+  const above = blocks.findLastIndex(
+    ({ box }) => sameColumn(box, line) && box.y + box.height / 2 <= middle
+  );
+  if (above >= 0) return above + 1;
+  const column = blocks.findIndex(({ box }) => sameColumn(box, line));
+  return column >= 0 ? column : blocks.length;
+}
+
+/**
+ * Build the page's blocks in reading order.
+ *
+ * No recognized text is dropped: text outside every region becomes
+ * "unassigned" blocks, placed by position.
+ */
+export function assembleBlocks(
+  regions: readonly LayoutRegion[],
+  items: readonly DocumentItem[],
+  readings: RegionReadings
+): DocumentBlock[] {
+  // Inline formulas are items of the text around them, not blocks.
+  const containers = regions.filter((region) => region.label !== "inline_formula");
+  const { held, loose } = assignItems(containers, items);
+  const blocks = containers.flatMap(
+    (region) => buildBlock(region, held.get(region) ?? [], readings) ?? []
+  );
+
+  const looseAt = new Map<number, DocumentItem[]>();
+  for (const line of toLines(loose)) {
+    const index = looseIndex(unionBox(line.map((item) => item.box)), blocks);
+    looseAt.set(index, [...(looseAt.get(index) ?? []), ...line]);
+  }
+
+  const ordered: DocumentBlock[] = [];
+  for (let index = 0; index <= blocks.length; index++) {
+    const extra = looseAt.get(index);
+    if (extra) {
+      const lines = toLines(extra);
+      const box = unionBox(extra.map((item) => item.box));
+      ordered.push({ type: "text", label: "unassigned", box, text: linesText(lines), lines });
+    }
+    const block = blocks[index];
+    if (block) ordered.push(block);
+  }
+  return ordered;
+}
+
+/** Copy of a block with every box in it moved by `move`. */
+export function moveBlock(block: DocumentBlock, move: (box: Box) => Box): DocumentBlock {
+  const box = move(block.box);
+  switch (block.type) {
+    case "text":
+    case "figure":
+      return {
+        ...block,
+        box,
+        lines: block.lines.map((line) => line.map((item) => ({ ...item, box: move(item.box) }))),
+      };
+    case "table":
+      return {
+        ...block,
+        box,
+        cells: block.cells.map((cell) => ({ ...cell, box: move(cell.box) })),
+      };
+    case "formula":
+      return { ...block, box };
+  }
+}

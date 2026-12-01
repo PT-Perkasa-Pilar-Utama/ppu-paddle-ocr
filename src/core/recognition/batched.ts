@@ -115,6 +115,34 @@ export async function recognizeCropsBatched(
 }
 
 /**
+ * Recognize crops, reading each one's alternate too when there is one, and
+ * keep the more confident reading.
+ */
+export async function recognizeBestCrops(
+  crops: CoreCanvas[],
+  ctx: RecognitionContext,
+  charactersDictionary?: string[]
+): Promise<Awaited<ReturnType<typeof recognizeCropsBatched>>> {
+  const readings = await recognizeCropsBatched(crops, ctx, charactersDictionary);
+  const alternates = (await ctx.alternateCrops?.(crops)) ?? [];
+  const offered = alternates.flatMap((crop, index) => (crop ? [{ crop, index }] : []));
+  if (offered.length === 0) return readings;
+
+  const second = await recognizeCropsBatched(
+    offered.map(({ crop }) => crop),
+    ctx,
+    charactersDictionary
+  );
+  for (const [i, { index }] of offered.entries()) {
+    const reading = second[i];
+    if (reading && reading.confidence > (readings[index]?.confidence ?? 0)) {
+      readings[index] = reading;
+    }
+  }
+  return readings;
+}
+
+/**
  * True when the loaded recognition session accepts a dynamic batch dimension.
  * Fixed-batch models (some custom exports) must stay on the per-crop path.
  */

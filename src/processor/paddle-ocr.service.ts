@@ -7,12 +7,16 @@ import * as path from "path";
 import type { Canvas } from "ppu-ocv";
 import { ImageProcessor } from "ppu-ocv";
 
-import { BasePaddleOcrService } from "../core/base-paddle-ocr.service.js";
 import type { FlattenedPaddleOcrResult, PaddleOcrResult } from "../core/base-paddle-ocr.service.js";
+import { BaseDocumentOcrService } from "../core/document/base-document-ocr.service.js";
 import type { CoreCanvas } from "../core/platform.js";
 import { createSessionWithFallback } from "../core/session-factory.js";
 import type { PaddleOptions, RecognizeOptions } from "../interface.js";
-import { DEFAULT_MODEL_URLS, UNWARPING_MODEL_URL } from "../model-catalogue.js";
+import {
+  DEFAULT_MODEL_URLS,
+  DOCUMENT_MODEL_URLS,
+  UNWARPING_MODEL_URL,
+} from "../model-catalogue.js";
 import { parseDictionary } from "../utils.js";
 import { DetectionService } from "./detection.service.js";
 import { CACHE_DIR, fetchAndCacheResource } from "./model-cache.js";
@@ -23,7 +27,7 @@ import { RecognitionService } from "./recognition.service.js";
  * PaddleOcrService - Provides OCR functionality using PaddleOCR models.
  * To use this service, create an instance and call the `initialize()` method.
  */
-export class PaddleOcrService extends BasePaddleOcrService {
+export class PaddleOcrService extends BaseDocumentOcrService {
   /**
    * Creates an instance of PaddleOcrService.
    * @param options - Configuration options for the service.
@@ -116,6 +120,10 @@ export class PaddleOcrService extends BasePaddleOcrService {
         this._createSession(new Uint8Array(recModelBuffer)),
         engine === "opencv" ? ImageProcessor.initRuntime() : Promise.resolve(),
         this.initializeUnwarping(
+          (source, defaultUrl) => this._loadResource(source, defaultUrl),
+          (modelData) => this._createSession(modelData)
+        ),
+        this.initializeDocument(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
           (modelData) => this._createSession(modelData)
         ),
@@ -274,10 +282,14 @@ export class PaddleOcrService extends BasePaddleOcrService {
    * @param options.unwarping - Also download the document unwarping model
    *   (about 30 MB), which `initialize()` fetches only when
    *   `unwarping.enabled` is set.
+   * @param options.document - Also download the models of every document
+   *   stage (about 263 MB), which `initialize()` fetches only when
+   *   `document.enabled` is set. Models for `document.scripts` are not included.
    */
   public static async downloadModels(options?: {
     verbose?: boolean;
     unwarping?: boolean;
+    document?: boolean;
   }): Promise<void> {
     const verbose = options?.verbose ?? false;
     const urls = [
@@ -285,6 +297,7 @@ export class PaddleOcrService extends BasePaddleOcrService {
       DEFAULT_MODEL_URLS.recognition,
       DEFAULT_MODEL_URLS.charactersDictionary,
       ...(options?.unwarping ? [UNWARPING_MODEL_URL] : []),
+      ...(options?.document ? DOCUMENT_MODEL_URLS : []),
     ];
 
     for (const url of urls) {
