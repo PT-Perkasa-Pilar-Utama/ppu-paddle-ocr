@@ -17,6 +17,7 @@ import type { TableStructure } from "../table/structure.js";
 import type { TableService } from "../table/table.service.js";
 import type { UnwarpResult } from "../unwarping/unwarping.service.js";
 import { assembleBlocks, moveBlock } from "./assemble.js";
+import { labelPageNumbers } from "./furniture.js";
 import { shareInside } from "./geometry.js";
 import { blocksToMarkdown } from "./markdown.js";
 import type { DocumentItem, DocumentResult } from "./types.js";
@@ -135,10 +136,11 @@ export class DocumentPipeline {
     }
 
     const items = [...text.map((item) => ({ ...item, kind: "text" as const })), ...inline];
-    const blocks = assembleBlocks(regions, items, {
+    const assembled = assembleBlocks(regions, items, {
       tables: tableReadings,
       formulas: formulaReadings,
     });
+    const blocks = labelPageNumbers(assembled, page.canvas);
     return {
       markdown: blocksToMarkdown(blocks, options.includeFurniture),
       text: blocks.map((block) => block.text).join("\n"),

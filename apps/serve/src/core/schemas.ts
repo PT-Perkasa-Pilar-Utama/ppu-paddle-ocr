@@ -205,7 +205,7 @@ export const documentResultSchema = v.pipe(
         skew: v.number(),
         blocks: v.array(
           v.looseObject({
-            type: v.picklist(["text", "table", "formula", "figure"]),
+            type: v.picklist(["text", "heading", "code", "table", "formula", "figure"]),
             label: v.string(),
             box: boxSchema,
             text: v.string(),

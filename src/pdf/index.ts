@@ -26,6 +26,7 @@
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import { init } from "@embedpdf/pdfium";
 import type { DocumentPage } from "../core/document/base-document-ocr.service.js";
+import { finishPages } from "../core/document/multi-page.js";
 import type { DocumentPageResult, DocumentResult } from "../core/document/types.js";
 import type { RecognizeDocumentOptions } from "../interface.js";
 import { PdfFile } from "./pdfium.js";
@@ -176,7 +177,13 @@ export async function* recognizePdfStream(
   }
 }
 
-/** Read every page of a PDF. See {@link recognizePdfStream} for long files. */
+/**
+ * Read every page of a PDF. See {@link recognizePdfStream} for long files.
+ *
+ * With every page at hand, this also finds headers and footers that repeat,
+ * and gives headings one scale of levels. The stream sees one page at a time,
+ * so it does neither.
+ */
 export async function recognizePdf(
   service: DocumentRecognizer,
   pdf: ArrayBuffer | Uint8Array,
@@ -184,5 +191,5 @@ export async function recognizePdf(
 ): Promise<PdfPageResult[]> {
   const pages: PdfPageResult[] = [];
   for await (const page of recognizePdfStream(service, pdf, options)) pages.push(page);
-  return pages;
+  return finishPages(pages, options?.includeFurniture);
 }

@@ -25,7 +25,28 @@ type BlockBase = {
   text: string;
 };
 
-/** Text: a heading, a paragraph, a caption, a page header, and so on. */
+/** Depth of a heading, as in Markdown and HTML. */
+export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** A title or a section heading. */
+export type HeadingBlock = BlockBase & {
+  type: "heading";
+  /** 1 for the document title. */
+  level: HeadingLevel;
+  /** Height of its region per line, in pixels of the upright page. */
+  textHeight: number;
+  lines: DocumentItem[][];
+};
+
+/** Source code or an algorithm without formulas. */
+export type CodeBlock = BlockBase & {
+  type: "code";
+  /** The code, with its indentation. */
+  code: string;
+  lines: DocumentItem[][];
+};
+
+/** Text: a paragraph, a caption, a page header, and so on. */
 export type TextBlock = BlockBase & {
   type: "text";
   /** Items by line, in reading order. */
@@ -57,7 +78,13 @@ export type FigureBlock = BlockBase & {
 };
 
 /** One block of a page. Check `type` to see which fields it has. */
-export type DocumentBlock = TextBlock | TableBlock | FormulaBlock | FigureBlock;
+export type DocumentBlock =
+  | TextBlock
+  | HeadingBlock
+  | CodeBlock
+  | TableBlock
+  | FormulaBlock
+  | FigureBlock;
 
 /** A page read by the full document pipeline. */
 export type DocumentResult = {

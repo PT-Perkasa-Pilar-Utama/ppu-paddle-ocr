@@ -53,6 +53,10 @@ describe("document pipeline", () => {
     expect(rotation).toBe(0);
     expect(inOrder).not.toContain(-1);
     expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b));
+    expect(markdown).toStartWith("# Tide Levels in Northern Harbors\n\n## 1 Introduction");
+    // The layout model misses the page number at the bottom.
+    expect(markdown).toEndWith("nine months out of ten.");
+    expect(blocks.at(-1)).toMatchObject({ label: "number", text: "7" });
     expect(markdown).not.toContain("Harbor Survey Report");
     expect(blocks.some((block) => block.text === "Harbor Survey Report")).toBe(true);
   }, 60_000);
@@ -109,7 +113,8 @@ describe("document pipeline", () => {
 
   test("a call can turn stages off", async () => {
     const { blocks } = await service.recognizeDocument(page, { tables: false, formulas: false });
-    expect(blocks.every((block) => block.type === "text")).toBe(true);
+    const types = new Set(blocks.map((block) => block.type));
+    expect([...types].sort()).toEqual(["heading", "text"]);
   }, 60_000);
 
   test("uses known text that matches, and reads only what it does not cover", async () => {

@@ -6,7 +6,9 @@ import type { LayoutRegion } from "../layout/layout.service.js";
 import type { RecognitionResult } from "../base-recognition.service.js";
 import { groupResultsByLine } from "../recognition/line-grouping.js";
 import type { TableCellSlot, TableStructure } from "../table/structure.js";
+import { codeText } from "./code.js";
 import { shareInside, unionBox } from "./geometry.js";
+import { withHeadingLevels } from "./headings.js";
 import { tableHtml } from "./markdown.js";
 import type { DocumentBlock, DocumentItem, TableCell } from "./types.js";
 
@@ -120,7 +122,20 @@ function buildBlock(
   if (label === "image" || label === "chart" || label === "seal") {
     return { type: "figure", label, box, text, lines };
   }
-  return lines.length > 0 ? { type: "text", label, box, text, lines } : null;
+  if (lines.length === 0) return null;
+  if (label === "doc_title" || label === "paragraph_title") {
+    // Not the text boxes: they made a title 1.48 times as tall as the other
+    // headings look only 1.16 times as tall. The region made it 1.43 times.
+    const textHeight = box.height / lines.length;
+    // Levels need the page's other headings, so assembleBlocks() sets them.
+    const level = label === "doc_title" ? 1 : 2;
+    return { type: "heading", label, box, text, level, textHeight, lines };
+  }
+  // A formula does not render inside a code block.
+  if (label === "algorithm" && items.every((item) => item.kind === "text")) {
+    return { type: "code", label, box, text, code: codeText(lines), lines };
+  }
+  return { type: "text", label, box, text, lines };
 }
 
 /** True when the two boxes share some horizontal extent, so one is above the other. */
@@ -177,7 +192,7 @@ export function assembleBlocks(
     const block = blocks[index];
     if (block) ordered.push(block);
   }
-  return ordered;
+  return withHeadingLevels(ordered);
 }
 
 /** Copy of a block with every box in it moved by `move`. */
@@ -185,6 +200,8 @@ export function moveBlock(block: DocumentBlock, move: (box: Box) => Box): Docume
   const box = move(block.box);
   switch (block.type) {
     case "text":
+    case "heading":
+    case "code":
     case "figure":
       return {
         ...block,

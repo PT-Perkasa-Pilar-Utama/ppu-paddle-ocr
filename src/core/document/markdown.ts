@@ -26,6 +26,7 @@ const LINE_START = /^(#{1,6}\s|>)/;
 /** Round and square bullets: U+2022, U+25CF, U+25AA and U+25E6. */
 const BULLET = /^[\u2022\u25CF\u25AA\u25E6]\s*/;
 const LIST_ITEM = /^(?:- |\d{1,3}[.)] )/;
+const BACKTICKS = /`+/g;
 const WRAPPED_WORD = /\p{L}-$/u;
 const LOWERCASE_START = /^\p{Ll}/u;
 /** Scripts written without spaces between words. */
@@ -76,17 +77,26 @@ function joinWrapped(lines: readonly string[]): string {
   }, "");
 }
 
+/** A code block, with a fence longer than any run of backticks in the code. */
+function fenced(code: string): string {
+  const runs = code.match(BACKTICKS) ?? [];
+  const fence = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
+  return `${fence}\n${code}\n${fence}`;
+}
+
 function blockMarkdown(block: DocumentBlock): string {
   switch (block.type) {
     case "table":
       return block.html;
     case "formula":
       return `$$\n${block.latex}\n$$`;
+    case "heading":
+      return `${"#".repeat(block.level)} ${block.lines.map(lineMarkdown).join(" ")}`;
+    case "code":
+      return fenced(block.code);
     case "text":
     case "figure": {
       const lines = block.lines.map(lineMarkdown);
-      if (block.label === "doc_title") return `# ${lines.join(" ")}`;
-      if (block.label === "paragraph_title") return `## ${lines.join(" ")}`;
       // Two trailing spaces are Markdown's line break.
       return KEEP_LINES.has(block.label) ? lines.join("  \n") : joinWrapped(lines);
     }
