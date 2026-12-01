@@ -64,6 +64,7 @@ export const jsonOcrSchema = v.pipe(
 export const documentOptionsSchema = v.object({
   engine,
   orientation: v.optional(v.boolean()),
+  deskew: v.optional(v.boolean()),
   textlineOrientation: v.optional(v.boolean()),
   tables: v.optional(v.boolean()),
   formulas: v.optional(v.boolean()),
@@ -77,6 +78,7 @@ export type DocumentRequestOptions = v.InferOutput<typeof documentOptionsSchema>
 export const multipartDocumentOptionsSchema = v.object({
   engine,
   orientation: formBoolean,
+  deskew: formBoolean,
   textlineOrientation: formBoolean,
   tables: formBoolean,
   formulas: formBoolean,
@@ -159,6 +161,7 @@ export const multipartDocumentSchema = {
     file: binaryFile,
     engine: multipartOptions.engine,
     orientation: { type: "boolean" as const },
+    deskew: { type: "boolean" as const },
     textlineOrientation: { type: "boolean" as const },
     tables: { type: "boolean" as const },
     formulas: { type: "boolean" as const },
@@ -199,6 +202,7 @@ export const documentResultSchema = v.pipe(
         markdown: v.string(),
         text: v.string(),
         rotation: v.picklist([0, 90, 180, 270]),
+        skew: v.number(),
         blocks: v.array(
           v.looseObject({
             type: v.picklist(["text", "table", "formula", "figure"]),

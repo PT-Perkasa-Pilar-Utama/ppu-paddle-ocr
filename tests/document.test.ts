@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import type { CoreCanvas } from "../src/core/platform.js";
 import { boxBeforeTurn, rotateCanvas } from "../src/core/orientation/rotate.js";
+import { straighten } from "../src/core/orientation/skew.js";
 import { ocrDocument, PaddleOcrService } from "../src/index.js";
 import { NodePlatformProvider } from "../src/processor/platform.node.js";
 import { loadReceiptFixture } from "./unwarping-fixture.js";
@@ -67,6 +68,25 @@ describe("document pipeline", () => {
     // The table's ruled frame is 200,920 to 1040,1195 on the upright page.
     expect(Math.abs((table?.box.x ?? 0) - (1240 - 1040))).toBeLessThan(15);
     expect(Math.abs((table?.box.y ?? 0) - (1754 - 1195))).toBeLessThan(15);
+  }, 60_000);
+
+  test("straightens a tilted page and returns boxes of the input image", async () => {
+    const upright = await platform.canvas.prepareCanvas(page);
+    // A negative angle turns the page clockwise, as a tilted scan would be.
+    const tilted = straighten(platform, upright, -12, "#ffffff");
+    const on = await service.recognizeDocument(tilted.canvas);
+    const table = on.blocks.find((block) => block.type === "table");
+    if (!table) throw new Error("the tilted table was not found");
+
+    expect(on.skew).toBeCloseTo(12, 0);
+    expect(on.markdown).toContain(TABLE_HTML);
+    // Both centres are kept by the outer boxes around the turned table.
+    const back = tilted.boxToSource(table.box);
+    expect(Math.abs(back.x + back.width / 2 - 620)).toBeLessThan(15);
+    expect(Math.abs(back.y + back.height / 2 - 1057)).toBeLessThan(15);
+
+    const off = await service.recognizeDocument(tilted.canvas, { deskew: false });
+    expect(off.skew).toBe(0);
   }, 60_000);
 
   test("keeps an inline formula inside its sentence", async () => {

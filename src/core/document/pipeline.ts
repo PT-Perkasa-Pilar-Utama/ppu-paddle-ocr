@@ -10,7 +10,8 @@ import type {
   TextlineOrientationService,
 } from "../orientation/orientation.service.js";
 import type { QuarterTurn } from "../orientation/rotate.js";
-import { boxBeforeTurn, rotateCanvas } from "../orientation/rotate.js";
+import { addTurns, boxBeforeTurn, rotateCanvas } from "../orientation/rotate.js";
+import { measureSkew, straighten } from "../orientation/skew.js";
 import type { CoreCanvas, PlatformProvider } from "../platform.js";
 import type { TableStructure } from "../table/structure.js";
 import type { TableService } from "../table/table.service.js";
@@ -23,6 +24,15 @@ import type { DocumentItem, DocumentResult } from "./types.js";
 /** Below this score the page is left as it is: a wrong turn makes it unreadable. */
 const MIN_TURN_SCORE = 0.6;
 
+/** A smaller tilt, in degrees, is left alone: straightening would only blur the page. */
+const MIN_SKEW = 1;
+
+/** Rows must be this much sharper after straightening. A real tilt of 1 degree gave 1.2 to 2. */
+const MIN_SKEW_GAIN = 1.1;
+
+/** From this tilt on, the page's orientation is checked again once it is straight. */
+const RECHECK_SKEW = 15;
+
 /** Known text is part of a formula when this share of it lies in the formula's region. */
 const FORMULA_TEXT_SHARE = 0.5;
 
@@ -33,6 +43,8 @@ export type DocumentStages = {
   textlineOrientation: TextlineOrientationService | null;
   tables: TableService | null;
   formulas: FormulaService | null;
+  /** Straighten tilted pages. This needs no model. */
+  deskew: boolean;
 };
 
 /** How the pipeline gets a page's text. */
@@ -56,6 +68,8 @@ export type DocumentTextSource = {
 type UprightPage = {
   canvas: CoreCanvas;
   turn: QuarterTurn;
+  /** Degrees counter-clockwise the page was straightened by, besides the turn. */
+  skew: number;
   toSource: (box: Box) => Box;
 };
 
@@ -65,7 +79,7 @@ type UprightPage = {
  */
 function pickStage<T>(
   stage: T | null,
-  name: keyof DocumentStageOptions,
+  name: Exclude<keyof DocumentStageOptions, "deskew">,
   options: DocumentStageOptions
 ): T | null {
   const wanted = options[name] ?? stage !== null;
@@ -131,6 +145,7 @@ export class DocumentPipeline {
       // Boxes move back last: grouping and cell matching need the upright page.
       blocks: blocks.map((block) => moveBlock(block, page.toSource)),
       rotation: page.turn,
+      skew: page.skew,
     };
   }
 
@@ -139,23 +154,53 @@ export class DocumentPipeline {
     source: DocumentTextSource,
     options: RecognizeDocumentOptions
   ): Promise<UprightPage> {
-    if (source.known) return { canvas: image, turn: 0, toSource: (box) => box };
+    if (source.known) return { canvas: image, turn: 0, skew: 0, toSource: (box) => box };
 
     const orientation = pickStage(this.stages.orientation, "orientation", options);
-    const found = await orientation?.classify(image);
-    const turn = found && found.score >= MIN_TURN_SCORE ? found.turn : 0;
-    const turned = rotateCanvas(this.platform, image, turn);
-    const size = { width: image.width, height: image.height };
-    const unwarped = await source.unwarp(turned);
+    let page: UprightPage = { canvas: image, turn: 0, skew: 0, toSource: (box) => box };
+    page = await this.turnUpright(page, orientation);
+
+    if (options.deskew ?? this.stages.deskew) {
+      const { degrees, gain } = measureSkew(this.platform, page.canvas);
+      if (Math.abs(degrees) >= MIN_SKEW && gain >= MIN_SKEW_GAIN) {
+        const { toSource } = page;
+        const straight = straighten(this.platform, page.canvas, degrees, "#ffffff");
+        page = {
+          ...page,
+          canvas: straight.canvas,
+          skew: degrees,
+          toSource: (box) => toSource(straight.boxToSource(box)),
+        };
+        // Near 45 degrees a page can be straightened onto its side, and the
+        // first look could not tell which way up a strongly tilted page is.
+        if (Math.abs(degrees) >= RECHECK_SKEW) page = await this.turnUpright(page, orientation);
+      }
+    }
+
+    const unwarped = await source.unwarp(page.canvas);
+    if (unwarped?.status !== "unwarped") return page;
+    const { toSource } = page;
     return {
-      canvas: unwarped?.canvas ?? turned,
-      turn,
-      toSource: (box) =>
-        boxBeforeTurn(
-          unwarped?.status === "unwarped" ? unwarped.mapping.boxToSource(box) : box,
-          turn,
-          size
-        ),
+      ...page,
+      canvas: unwarped.canvas,
+      toSource: (box) => toSource(unwarped.mapping.boxToSource(box)),
+    };
+  }
+
+  /** Turn the page by the quarter turn the classifier is sure of. */
+  private async turnUpright(
+    page: UprightPage,
+    orientation: PageOrientationService | null
+  ): Promise<UprightPage> {
+    const found = await orientation?.classify(page.canvas);
+    if (!found || found.turn === 0 || found.score < MIN_TURN_SCORE) return page;
+    const { turn } = found;
+    const size = { width: page.canvas.width, height: page.canvas.height };
+    return {
+      ...page,
+      canvas: rotateCanvas(this.platform, page.canvas, turn),
+      turn: addTurns(page.turn, turn),
+      toSource: (box) => page.toSource(boxBeforeTurn(box, turn, size)),
     };
   }
 

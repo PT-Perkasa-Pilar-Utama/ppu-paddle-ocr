@@ -79,6 +79,7 @@ export const DEFAULT_UNWARPING_OPTIONS: UnwarpingOptions = {
 export const DEFAULT_DOCUMENT_OPTIONS: DocumentOptions = {
   enabled: false,
   orientation: true,
+  deskew: true,
   textlineOrientation: true,
   tables: true,
   formulas: true,

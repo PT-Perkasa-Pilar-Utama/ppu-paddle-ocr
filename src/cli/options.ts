@@ -42,6 +42,7 @@ export const PARSE_OPTIONS: NonNullable<ParseArgsConfig["options"]> = {
   unwarp: { type: "boolean" },
   document: { type: "boolean" },
   "no-orientation": { type: "boolean" },
+  "no-deskew": { type: "boolean" },
   "no-textline-orientation": { type: "boolean" },
   "no-tables": { type: "boolean" },
   "no-formulas": { type: "boolean" },
