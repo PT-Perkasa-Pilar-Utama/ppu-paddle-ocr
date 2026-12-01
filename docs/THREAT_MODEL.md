@@ -28,8 +28,21 @@ the release pipeline instead.
    attacker-controlled strings, those reach the filesystem (path read) or a
    network fetch (model download).
 3. **CLI / serve input -> process.** The CLI reads files named on the command
-   line; the serve app accepts uploaded images over HTTP.
-4. **Dependency code -> process.** ONNX Runtime, ppu-ocv, and the canvas/OpenCV
+   line; the serve app accepts uploaded images over HTTP, and PDFs when
+   `DOCUMENT_ENABLED` is set.
+4. **PDF input -> pdfium.** `ppu-paddle-ocr/pdf` parses untrusted PDFs in
+   pdfium, which runs as WebAssembly: a memory error stays inside its sandbox,
+   but a hostile file can still use CPU time and memory. Rendered pages are
+   capped at 5000 px per side. The server also rejects a PDF with more than
+   `MAX_PDF_PAGES` pages before it queues the file. Library and CLI callers must
+   limit pages themselves, for example with `countPdfPages()`. Browsers fetch
+   `pdfium.wasm` from jsDelivr, at a pinned version and without a hash check,
+   unless the caller passes `pdfiumWasm`.
+5. **Document text -> Markdown and HTML.** Text from a page is untrusted. Table
+   cells escape `&`, `<`, and `>`, and Markdown text escapes `<`. LaTeX from the
+   formula model is not escaped, and text can still form links, so a host that
+   renders `markdown` or `html` must sanitize the result.
+6. **Dependency code -> process.** ONNX Runtime, ppu-ocv, and the canvas/OpenCV
    builds run inside the host process with its privileges.
 
 ## Critical paths and threats

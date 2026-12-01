@@ -13,6 +13,7 @@ type PaddleOptions = {
   session?: SessionOptions;
   processing?: ProcessingOptions;
   unwarping?: UnwarpingOptions;
+  document?: DocumentOptions;
 };
 ```
 
@@ -178,6 +179,21 @@ Controls the document unwarping stage, which flattens a photo of a curled, folde
 `service.unwarp(image)` returns an `UnwarpResult`: `{ status: "unwarped"; canvas; mapping }` or `{ status: "skipped"; reason; canvas }` (the input unchanged). `mapping.boxToSource(box)` and `mapping.pointToSource(x, y)` translate positions on the flattened page to the input photo. `recognize()` and `detect()` always return boxes in the coordinates of the image passed in.
 
 ---
+
+## `DocumentOptions`
+
+Controls `recognizeDocument()`. It does not affect `recognize()` or `detect()`.
+
+| Property              | Type            | Default | Description                                                  |
+| --------------------- | --------------- | ------- | ------------------------------------------------------------ |
+| `enabled`             | `boolean`       | `false` | Load the document models during `initialize()`               |
+| `orientation`         | `boolean`       | `true`  | Turn the page upright (7 MB)                                 |
+| `textlineOrientation` | `boolean`       | `true`  | Read lines that may be upside down both ways (1 MB)          |
+| `tables`              | `boolean`       | `true`  | Read table structure (8 MB)                                  |
+| `formulas`            | `boolean`       | `true`  | Read formulas as LaTeX (118 MB)                              |
+| `scripts`             | `ModelPreset[]` | `[]`    | Presets that read uncertain text again (one model per entry) |
+
+Per call, `RecognizeDocumentOptions` takes the four stage switches, `includeFurniture` (default `false`), and `unwarp`. Model overrides in `model`: `layout`, `orientation`, `textlineOrientation`, `table`, `formulaEncoder`, `formulaDecoder`, and `formulaTokenizer`.
 
 ## `RecognizeOptions` (per-call)
 

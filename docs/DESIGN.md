@@ -109,6 +109,39 @@ pipeline through the stage's mapping, and a box is the smallest upright
 rectangle around the mapped outline. The result cache key names the unwarping
 session, so a flattened and an unflattened result for one image never collide.
 
+### Document pipeline
+
+`recognizeDocument()` runs only when `document.enabled` is set. The order is:
+
+```
+image -> page orientation -> [unwarping] -> layout -> formulas
+      -> text detection and recognition -> tables -> blocks -> Markdown
+```
+
+Each stage has its own folder (`orientation/`, `layout/`, `table/`,
+`formula/`), and `src/core/document/` loads, runs, and joins them.
+`BaseDocumentOcrService` adds the public methods on top of
+`BasePaddleOcrService`, so plain OCR does not depend on the pipeline.
+
+- **Text is read box by box.** Merging boxes into lines, as `recognize()` does
+  by default, would join the columns of a page.
+- **Formulas are painted over before text detection**, so that a line splits
+  around an inline formula. The formula then returns to its line as an item. A
+  formula the model reads as empty is left for text recognition.
+- **The line classifier only suggests.** It scored upright Thai lines 0.98
+  upside down, so no threshold is safe. A suspect line is read both ways, and
+  the more confident reading is kept.
+- **No text is dropped for lack of a region.** Text outside every region
+  becomes `"unassigned"` blocks, placed by position.
+- **Boxes move back to the input image last**, through the unwarping map and
+  then the page turn. Line grouping and cell matching need the upright page.
+- **PDF pages combine two sources.** Detection always runs. A detected box that
+  holds the centre of a trusted PDF word is not read; every other box is. A
+  scan with a small real text layer therefore keeps its scanned text.
+
+The table model is `SLANet_plus_official.onnx`, PaddlePaddle's own export.
+onnxruntime-web 1.29.0 cannot load the older `SLANet_plus.onnx` next to it.
+
 ## Why it is split this way
 
 Detection, recognition, and unwarping are separate ONNX sessions so each can be

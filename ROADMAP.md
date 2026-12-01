@@ -32,6 +32,8 @@ generation of PP-OCR models, we will:
 - Add presets when PaddleOCR publishes new languages for the current
   generation.
 - Grow the `apps/serve` HTTP service and the CLI where users ask for it.
+- Improve the opt-in document pipeline: tables without ruled lines, a faster
+  formula decoder, and a check on React Native devices.
 
 ## Out of scope
 
@@ -39,8 +41,9 @@ generation of PP-OCR models, we will:
   fine-tune recognition for your documents, train with PaddleOCR and load the
   result as a custom model. [examples/fine-tune/](examples/fine-tune/) shows
   how.
-- Features outside OCR. General computer vision lives in sibling packages such
-  as ppu-ocv.
+- Features outside reading documents. Layout, tables, formulas, and PDF input
+  are in scope as the opt-in document pipeline. General computer vision lives
+  in sibling packages such as ppu-ocv.
 
 ## Proposing changes
 

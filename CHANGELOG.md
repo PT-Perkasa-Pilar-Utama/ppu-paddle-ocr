@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Document pipeline.** `recognizeDocument()` returns a page's layout blocks in
+  reading order and the page as Markdown, with tables as HTML and formulas as
+  LaTeX. Enable it with `new PaddleOcrService({ document: { enabled: true } })`,
+  which loads about 263 MB of models. It is off by default, and `recognize()`
+  and `detect()` do not change. It is on the Node/Bun, web, and React Native
+  entries; it has not been run on a React Native device.
+  - Stages: page orientation, unwarping (when enabled), layout, formulas,
+    upside-down lines, and tables. All but layout can be turned off, in the
+    constructor or per call.
+  - `batchRecognizeDocument()` and `batchRecognizeDocumentStream()` take the
+    same controls as the `batchRecognize` methods, and `ocrDocument()` is the
+    one-shot helper. `recognizeDocumentPage()` takes raw pixels and known text.
+  - `document.scripts` lists presets whose recognizers read uncertain text
+    again, for pages that mix scripts.
+  - `downloadModels({ document: true })` caches the models, and each model can
+    be replaced through `model`.
+- **PDF input.** `recognizePdf()`, `recognizePdfStream()`, and
+  `countPdfPages()` in `ppu-paddle-ocr/pdf` use a PDF's own text where it can
+  be trusted and OCR for what it does not cover. They need the new optional
+  peer dependency `@embedpdf/pdfium`.
+- **CLI:** `document <pattern...>` reads images and PDFs as Markdown or JSON,
+  and `download-models --document` caches the models. The standalone binaries
+  include pdfium.
+- **REST server:** `POST /v1/document` reads an image or a PDF when the server
+  runs with `DOCUMENT_ENABLED=true`. A PDF with more than `MAX_PDF_PAGES` pages
+  (default 8) gets a 400. `GET /v1/models` reports `document.enabled`.
+
 ### Changed
 
 - **Docs:** the README "Document Unwarping" section is cut from nine
