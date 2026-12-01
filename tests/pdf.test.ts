@@ -226,6 +226,19 @@ describe("recognizePdf", () => {
     expect(page?.text).toBe("The balance changed by -12,450.00 during the last year");
   }, 60_000);
 
+  test("corrects an equals sign the PDF gives as a digit", async () => {
+    const line = (y: number, before: string, after: string): string =>
+      `BT /F1 20 Tf 72 ${y} Td (${before}) Tj /F4 20 Tf (=) Tj /F1 20 Tf (${after}) Tj ET\n`;
+    const content =
+      line(700, "The first group had n", "48 people in all") +
+      line(640, "The second group had n", "62 people in all");
+    const [page] = await recognizePdf(service, buildPdf([{ content }]));
+
+    expect(page?.source).toBe("text-layer");
+    expect(page?.text).toContain("n=48");
+    expect(page?.text).toContain("n=62");
+  }, 60_000);
+
   test("can read every page with OCR", async () => {
     const pdf = buildPdf([{ content: text(72, 700, "Printed words on a page") }]);
     const [page] = await recognizePdf(service, pdf, { textLayer: "never", dpi: 150 });

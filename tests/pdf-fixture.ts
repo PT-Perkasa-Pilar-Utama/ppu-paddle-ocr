@@ -13,6 +13,8 @@ const FONTS = {
    * for minus signs and ligatures.
    */
   undecodableHyphen: "/F3",
+  /** Its ToUnicode map gives "5" for "=", as some symbol fonts do. */
+  wrongEquals: "/F4",
 } as const;
 
 /** A JPEG drawn over the whole page. */
@@ -54,6 +56,16 @@ const UNDECODABLE_HYPHEN = [
   "endbfrange endcmap end end",
 ].join("\n");
 
+/** A ToUnicode map that gives "5" for the equals sign. */
+const WRONG_EQUALS = [
+  "/CIDInit /ProcSet findresource begin 12 dict begin begincmap",
+  "/CMapName /Equals def /CMapType 2 def",
+  "1 begincodespacerange <00> <FF> endcodespacerange",
+  "1 beginbfchar",
+  "<3D> <0035>",
+  "endbfchar endcmap end end",
+].join("\n");
+
 const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0));
 
 /** Build a small PDF: one Helvetica font, 612x792 point pages. */
@@ -77,7 +89,7 @@ export function buildPdf(pages: readonly PdfPageSpec[]): Uint8Array {
   };
 
   write(latin1("%PDF-1.4\n"));
-  const pageId = (index: number): number => 8 + index * 3;
+  const pageId = (index: number): number => 10 + index * 3;
   const kids = pages.map((_, index) => `${pageId(index)} 0 R`).join(" ");
   object(1, "<< /Type /Catalog /Pages 2 0 R >>");
   object(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
@@ -92,6 +104,11 @@ export function buildPdf(pages: readonly PdfPageSpec[]): Uint8Array {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>"
   );
   object(7, `<< /Length ${UNDECODABLE_HYPHEN.length} >>`, latin1(UNDECODABLE_HYPHEN));
+  object(
+    8,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 9 0 R >>"
+  );
+  object(9, `<< /Length ${WRONG_EQUALS.length} >>`, latin1(WRONG_EQUALS));
   for (const [index, page] of pages.entries()) {
     const { image, rotate = 0 } = page;
     const content = page.content.replaceAll("/F1", FONTS[page.font ?? "plain"]);
@@ -99,7 +116,7 @@ export function buildPdf(pages: readonly PdfPageSpec[]): Uint8Array {
     const xObject = image ? `/XObject << /Im1 ${id + 2} 0 R >>` : "";
     object(
       id,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate ${rotate} /Contents ${id + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 6 0 R >> ${xObject} >> >>`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate ${rotate} /Contents ${id + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 6 0 R /F4 8 0 R >> ${xObject} >> >>`
     );
     const stream = latin1(content);
     object(id + 1, `<< /Length ${stream.length} >>`, stream);
