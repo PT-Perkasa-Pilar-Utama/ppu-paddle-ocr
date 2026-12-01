@@ -14,6 +14,7 @@ import { createSessionWithFallback } from "../core/session-factory.js";
 import type { PaddleOptions, RecognizeOptions } from "../interface.js";
 import {
   DEFAULT_MODEL_URLS,
+  ACCURATE_TABLE_MODEL,
   DOCUMENT_MODEL_URLS,
   UNWARPING_MODEL_URL,
 } from "../model-catalogue.js";
@@ -285,11 +286,14 @@ export class PaddleOcrService extends BaseDocumentOcrService {
    * @param options.document - Also download the models of every document
    *   stage (about 263 MB), which `initialize()` fetches only when
    *   `document.enabled` is set. Models for `document.scripts` are not included.
+   * @param options.accurateTables - Also download the models for
+   *   `document.tables: "accurate"` (about 497 MB).
    */
   public static async downloadModels(options?: {
     verbose?: boolean;
     unwarping?: boolean;
     document?: boolean;
+    accurateTables?: boolean;
   }): Promise<void> {
     const verbose = options?.verbose ?? false;
     const urls = [
@@ -298,6 +302,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
       DEFAULT_MODEL_URLS.charactersDictionary,
       ...(options?.unwarping ? [UNWARPING_MODEL_URL] : []),
       ...(options?.document ? DOCUMENT_MODEL_URLS : []),
+      ...(options?.accurateTables ? Object.values(ACCURATE_TABLE_MODEL) : []),
     ];
 
     for (const url of urls) {

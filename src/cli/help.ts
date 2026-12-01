@@ -59,6 +59,7 @@ Document pipeline (document):
   --no-deskew                    do not straighten tilted pages
   --no-textline-orientation      do not check for upside-down text lines
   --no-tables                    return tables as text
+  --accurate-tables              read tables with larger models (adds ~497 MB)
   --no-formulas                  do not read formulas as LaTeX (saves a ~118 MB model)
   --scripts <presets>            comma-separated presets that read uncertain text again,
                                  e.g. v5-thai-mobile,v5-arabic-mobile

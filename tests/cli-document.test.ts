@@ -38,6 +38,12 @@ describe("document flags", () => {
     });
   });
 
+  test("--accurate-tables uses the larger models, and not with --no-tables", () => {
+    expect(buildDocumentOptions({ "accurate-tables": true }).tables).toBe("accurate");
+    const both = { "accurate-tables": true, "no-tables": true };
+    expect(() => buildDocumentOptions(both)).toThrow("cannot be used together");
+  });
+
   test("reject an unknown preset and a bad dpi", () => {
     expect(() => buildDocumentOptions({ scripts: "v5-klingon" })).toThrow("--scripts");
     expect(() => buildPdfOptions({ dpi: "high" })).toThrow("--dpi");

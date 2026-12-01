@@ -49,12 +49,15 @@ export function buildDocumentOptions(values: CliValues): DocumentOptions {
   if (presets.length < scripts.length) {
     usageError(`--scripts must list presets from: ${Object.keys(MODEL_PRESETS).join(", ")}`);
   }
+  if (values["accurate-tables"] && values["no-tables"]) {
+    usageError("--accurate-tables and --no-tables cannot be used together");
+  }
   return {
     enabled: true,
     orientation: !values["no-orientation"],
     deskew: !values["no-deskew"],
     textlineOrientation: !values["no-textline-orientation"],
-    tables: !values["no-tables"],
+    tables: values["accurate-tables"] ? "accurate" : !values["no-tables"],
     formulas: !values["no-formulas"],
     scripts: presets,
   };

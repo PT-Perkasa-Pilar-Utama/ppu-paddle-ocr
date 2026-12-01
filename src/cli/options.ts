@@ -45,6 +45,7 @@ export const PARSE_OPTIONS: NonNullable<ParseArgsConfig["options"]> = {
   "no-deskew": { type: "boolean" },
   "no-textline-orientation": { type: "boolean" },
   "no-tables": { type: "boolean" },
+  "accurate-tables": { type: "boolean" },
   "no-formulas": { type: "boolean" },
   scripts: { type: "string" },
   "include-furniture": { type: "boolean" },

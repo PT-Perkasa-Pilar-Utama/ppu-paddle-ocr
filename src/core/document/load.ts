@@ -4,6 +4,7 @@
 import type { InferenceSession } from "onnxruntime-common";
 import type { PaddleOptions } from "../../interface.js";
 import {
+  ACCURATE_TABLE_MODEL,
   FORMULA_MODEL,
   LAYOUT_MODEL_URL,
   MODEL_PRESETS,
@@ -21,7 +22,10 @@ import {
   TextlineOrientationService,
 } from "../orientation/orientation.service.js";
 import type { PlatformProvider } from "../platform.js";
-import { TableService } from "../table/table.service.js";
+import { AccurateTableService } from "../table/accurate-table.service.js";
+import { TableCellDetector } from "../table/cell-detector.js";
+import type { TableReader } from "../table/table.service.js";
+import { SLANET_SIZE, SLANEXT_SIZE, TableService } from "../table/table.service.js";
 import { DocumentPipeline } from "./pipeline.js";
 import type { ScriptReader } from "./script-fallback.js";
 
@@ -80,10 +84,21 @@ export async function loadDocument(
             platform,
             await open(model.textlineOrientation, TEXTLINE_ORIENTATION_MODEL_URL)
           );
-    const tables =
-      document.tables === false
-        ? null
-        : new TableService(platform, await open(model.table, TABLE_MODEL_URL));
+    let tables: TableReader | null = null;
+    if (document.tables !== false) {
+      const table = await open(model.table, TABLE_MODEL_URL);
+      tables = new TableService(platform, table, SLANET_SIZE);
+    }
+    if (tables && document.tables === "accurate") {
+      const { structure, cells } = ACCURATE_TABLE_MODEL;
+      const slanext = await open(model.accurateTable, structure);
+      const detector = await open(model.tableCells, cells);
+      tables = new AccurateTableService(
+        new TableService(platform, slanext, SLANEXT_SIZE),
+        new TableCellDetector(platform, detector),
+        tables
+      );
+    }
     const formulas =
       document.formulas === false
         ? null

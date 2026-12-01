@@ -14,7 +14,7 @@ import { addTurns, boxBeforeTurn, rotateCanvas } from "../orientation/rotate.js"
 import { measureSkew, straighten } from "../orientation/skew.js";
 import type { CoreCanvas, PlatformProvider } from "../platform.js";
 import type { TableStructure } from "../table/structure.js";
-import type { TableService } from "../table/table.service.js";
+import type { TableReader } from "../table/table.service.js";
 import type { UnwarpResult } from "../unwarping/unwarping.service.js";
 import { assembleBlocks, moveBlock } from "./assemble.js";
 import { labelPageNumbers } from "./furniture.js";
@@ -43,7 +43,7 @@ export type DocumentStages = {
   layout: LayoutService;
   orientation: PageOrientationService | null;
   textlineOrientation: TextlineOrientationService | null;
-  tables: TableService | null;
+  tables: TableReader | null;
   formulas: FormulaService | null;
   /** Straighten tilted pages. This needs no model. */
   deskew: boolean;

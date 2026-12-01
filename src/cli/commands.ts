@@ -14,6 +14,7 @@ import path from "node:path";
 import type { AnyOcrResult } from "../core/base-paddle-ocr.service.js";
 import {
   DEFAULT_MODEL_URLS,
+  ACCURATE_TABLE_MODEL,
   DOCUMENT_MODEL_URLS,
   MODEL_PRESETS,
   UNWARPING_MODEL_URL,
@@ -203,8 +204,11 @@ export function runModels(values: CliValues): void {
       enabled: built.unwarping?.enabled ?? false,
       model: built.model?.unwarping ?? UNWARPING_MODEL_URL,
     },
-    // The `document` command always loads these; no other command does.
-    document: { models: DOCUMENT_MODEL_URLS },
+    // Only the `document` command loads these. --accurate-tables adds the second list.
+    document: {
+      models: DOCUMENT_MODEL_URLS,
+      accurateTables: Object.values(ACCURATE_TABLE_MODEL),
+    },
     strategy: built.recognition?.strategy ?? "per-box",
     engine: built.processing?.engine ?? "opencv",
     executionProviders: built.session?.executionProviders ?? ["cpu"],

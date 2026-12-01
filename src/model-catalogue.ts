@@ -53,6 +53,20 @@ export const TEXTLINE_ORIENTATION_MODEL_URL: string = `${MODEL_BASE_URL}/correct
  */
 export const TABLE_MODEL_URL: string = `${MODEL_BASE_URL}/table/SLANet_plus_official.onnx`;
 
+/** The files of the accurate table option. */
+export type AccurateTableModelUrls = Readonly<{ structure: string; cells: string }>;
+
+/**
+ * Tables, with `document.tables: "accurate"`: SLANeXt_wired for rows and
+ * columns (about 368 MB) and RT-DETR-L for cell boxes (about 129 MB). Both are
+ * PaddlePaddle's own exports. They are not part of {@link DOCUMENT_MODEL_URLS},
+ * so a service without the option never downloads them.
+ */
+export const ACCURATE_TABLE_MODEL: AccurateTableModelUrls = {
+  structure: `${MODEL_BASE_URL}/table/SLANeXt_wired.onnx`,
+  cells: `${MODEL_BASE_URL}/table/RT-DETR-L_wireless_table_cell_det_official.onnx`,
+};
+
 /** The files of a formula model. */
 export type FormulaModelUrls = Readonly<{ encoder: string; decoder: string; tokenizer: string }>;
 
@@ -67,7 +81,7 @@ export const FORMULA_MODEL: FormulaModelUrls = {
   tokenizer: `${MODEL_BASE_URL}/formula/pix2text-mfr_tokenizer.json`,
 };
 
-/** Every default file of the document pipeline, for downloading ahead of time. */
+/** Every file the document pipeline loads by default, for downloading ahead of time. */
 export const DOCUMENT_MODEL_URLS: readonly string[] = [
   LAYOUT_MODEL_URL,
   PAGE_ORIENTATION_MODEL_URL,
