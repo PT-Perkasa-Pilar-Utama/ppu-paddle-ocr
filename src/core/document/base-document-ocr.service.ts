@@ -17,9 +17,9 @@ import type { BatchItemResult } from "../batch.js";
 import { collectBatch, streamBatch } from "../batch.js";
 import { toCanvas } from "../image-source.js";
 import type { CoreCanvas } from "../platform.js";
-import { holdsCentre, intersectionOverUnion } from "./geometry.js";
-import type { IncompleteWord } from "./incomplete-word.js";
-import { fillGaps } from "./incomplete-word.js";
+import type { TextDoubts } from "./correct-text.js";
+import { correctKnownText } from "./correct-text.js";
+import { holdsCentre } from "./geometry.js";
 import { knownTextMatches, linesToCheck } from "./known-text.js";
 import type { LoadedDocument } from "./load.js";
 import { loadDocument } from "./load.js";
@@ -27,7 +27,7 @@ import { rereadUncertain } from "./script-fallback.js";
 import type { DocumentPageResult, DocumentResult } from "./types.js";
 
 /** An upright page as raw pixels, such as a rendered PDF page. */
-export type DocumentPage = {
+export type DocumentPage = TextDoubts & {
   /** RGBA pixels, row by row. */
   data: Uint8ClampedArray;
   width: number;
@@ -38,15 +38,7 @@ export type DocumentPage = {
    * OCR reads only the text these items do not cover.
    */
   knownText?: readonly RecognitionResult[];
-  /**
-   * Words of `knownText` with a gap that could not be decoded. OCR reads each
-   * one to fill in its gap, and leaves its pieces as they are if it cannot.
-   */
-  incompleteWords?: readonly IncompleteWord[];
 };
-
-/** A reading belongs to a word above this overlap; crop scaling can move a box by a pixel. */
-const SAME_WORD_IOU = 0.5;
 
 /** The services that find and read text. */
 type TextReaders = { detector: BaseDetectionService; recognitor: BaseRecognitionService };
@@ -136,7 +128,7 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     const given = page.knownText ?? null;
     const known =
       given && (await this.isOnPage(canvas, given))
-        ? await this.fillGaps(canvas, given, page.incompleteWords ?? [])
+        ? await this.correctText(canvas, given, page)
         : null;
     const result = await this.runDocument(canvas, known, options);
     return { ...result, textSource: known ? "known" : "ocr" };
@@ -162,29 +154,17 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     return matches;
   }
 
-  /** Read the incomplete words, and replace the pieces of those that could be filled in. */
-  private async fillGaps(
+  /** Correct the known text where the page gives reason to doubt it. */
+  private correctText(
     canvas: CoreCanvas,
     known: readonly RecognitionResult[],
-    incomplete: readonly IncompleteWord[]
-  ): Promise<readonly RecognitionResult[]> {
-    if (incomplete.length === 0) return known;
-    const readings = await this.requireReaders().recognitor.run(
-      canvas,
-      incomplete.map((word) => word.box),
-      this.options.recognition?.charactersDictionary,
-      "per-box"
+    doubts: TextDoubts
+  ): Promise<RecognitionResult[]> {
+    const { recognitor } = this.requireReaders();
+    const dictionary = this.options.recognition?.charactersDictionary;
+    return correctKnownText(known, doubts, (boxes) =>
+      recognitor.run(canvas, boxes, dictionary, "per-box")
     );
-    const filled = fillGaps(
-      new Map(
-        incomplete.map((word) => [
-          word,
-          readings.find((r) => intersectionOverUnion(r.box, word.box) > SAME_WORD_IOU),
-        ])
-      )
-    );
-    const replaced = new Set([...filled.keys()].flatMap((word) => word.pieces));
-    return [...known.filter((word) => !replaced.has(word)), ...filled.values()];
   }
 
   private requireReaders(): TextReaders {

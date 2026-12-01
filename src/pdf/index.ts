@@ -169,7 +169,13 @@ export async function* recognizePdfStream(
           data,
           width,
           height,
-          ...(layer ? { knownText: layer.words, incompleteWords: layer.incomplete } : {}),
+          ...(layer
+            ? {
+                knownText: layer.words,
+                incompleteWords: layer.incomplete,
+                doubtfulCharacters: layer.doubtful,
+              }
+            : {}),
         },
         perPage
       );
