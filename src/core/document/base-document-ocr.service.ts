@@ -6,17 +6,23 @@ import { DEFAULT_RECOGNITION_OPTIONS } from "../../constants.js";
 import type { BatchRecognizeDocumentOptions, RecognizeDocumentOptions } from "../../interface.js";
 import type { BatchRecognizeInput, ResourceLoader } from "../base-paddle-ocr.service.js";
 import { BasePaddleOcrService } from "../base-paddle-ocr.service.js";
-import type { RecognitionHooks, RecognitionResult } from "../base-recognition.service.js";
+import type { BaseDetectionService } from "../base-detection.service.js";
+import type {
+  BaseRecognitionService,
+  RecognitionHooks,
+  RecognitionResult,
+} from "../base-recognition.service.js";
 import { dropNoise } from "../base-recognition.service.js";
 import type { BatchItemResult } from "../batch.js";
 import { collectBatch, streamBatch } from "../batch.js";
 import { toCanvas } from "../image-source.js";
 import type { CoreCanvas } from "../platform.js";
 import { holdsCentre } from "./geometry.js";
+import { knownTextMatches, linesToCheck } from "./known-text.js";
 import type { LoadedDocument } from "./load.js";
 import { loadDocument } from "./load.js";
 import { rereadUncertain } from "./script-fallback.js";
-import type { DocumentResult } from "./types.js";
+import type { DocumentPageResult, DocumentResult } from "./types.js";
 
 /** An upright page as raw pixels, such as a rendered PDF page. */
 export type DocumentPage = {
@@ -31,6 +37,9 @@ export type DocumentPage = {
    */
   knownText?: readonly RecognitionResult[];
 };
+
+/** The services that find and read text. */
+type TextReaders = { detector: BaseDetectionService; recognitor: BaseRecognitionService };
 
 /**
  * Adds the document pipeline to the OCR service. Each platform's
@@ -100,17 +109,52 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
   /**
    * {@link recognizeDocument} for a page given as raw pixels, with its text
    * when that is already known. `ppu-paddle-ocr/pdf` uses it for PDF pages.
+   *
+   * A few lines are read to check the known text. When they show something
+   * else, the known text is dropped and OCR reads the whole page.
    */
   public async recognizeDocumentPage(
     page: DocumentPage,
     options?: RecognizeDocumentOptions
-  ): Promise<DocumentResult> {
+  ): Promise<DocumentPageResult> {
+    this.requireDocument();
     const canvas = this.platform.createCanvas(page.width, page.height);
     const ctx = canvas.getContext("2d");
     const imageData = ctx.createImageData(page.width, page.height);
     imageData.data.set(page.data);
     ctx.putImageData(imageData, 0, 0);
-    return this.runDocument(canvas, page.knownText ?? null, options);
+    const given = page.knownText ?? null;
+    const known = given && (await this.isOnPage(canvas, given)) ? given : null;
+    const result = await this.runDocument(canvas, known, options);
+    return { ...result, textSource: known ? "known" : "ocr" };
+  }
+
+  /** Read a few lines the known text covers, and compare. */
+  private async isOnPage(
+    canvas: CoreCanvas,
+    known: readonly RecognitionResult[]
+  ): Promise<boolean> {
+    const { detector, recognitor } = this.requireReaders();
+    const dictionary = this.options.recognition?.charactersDictionary ?? [];
+    const lines = linesToCheck(await detector.run(canvas), known, dictionary);
+    if (lines.length === 0) return true;
+    const readings = await recognitor.run(
+      canvas,
+      lines.map((line) => line.box),
+      dictionary,
+      "per-box"
+    );
+    const matches = knownTextMatches(lines, readings);
+    if (!matches) this.log("The known text does not match the page; reading the page instead");
+    return matches;
+  }
+
+  private requireReaders(): TextReaders {
+    const { detector, recognitor } = this;
+    if (!detector || !recognitor) {
+      throw new Error("The service is not initialized. Call initialize() first.");
+    }
+    return { detector, recognitor };
   }
 
   private async runDocument(
@@ -141,19 +185,16 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
   ): Promise<RecognitionResult[]> {
     const { scripts } = this.requireDocument();
     const { recognition } = this.options;
-    if (!this.detector || !this.recognitor) {
-      throw new Error("The service is not initialized. Call initialize() first.");
-    }
-
-    const detected = await this.detector.run(canvas);
+    const { detector, recognitor } = this.requireReaders();
+    const detected = await detector.run(canvas);
     const boxes = detected.filter((box) => !known.some((item) => holdsCentre(box, item.box)));
     const dictionary = recognition?.charactersDictionary;
     if (scripts.length === 0) {
-      return this.recognitor.run(canvas, boxes, dictionary, "per-box", undefined, hooks);
+      return recognitor.run(canvas, boxes, dictionary, "per-box", undefined, hooks);
     }
     // Noise is dropped after the second reading: text in a script the main
     // model lacks can read as noise the first time.
-    const first = await this.recognitor.run(
+    const first = await recognitor.run(
       canvas,
       boxes,
       dictionary,

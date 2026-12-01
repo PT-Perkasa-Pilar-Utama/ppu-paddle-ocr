@@ -92,19 +92,31 @@ describe("document pipeline", () => {
     expect(blocks.every((block) => block.type === "text")).toBe(true);
   }, 60_000);
 
-  test("uses known text and reads only what it does not cover", async () => {
+  test("uses known text that matches, and reads only what it does not cover", async () => {
     const canvas = await platform.canvas.prepareCanvas(page);
     const { width, height } = canvas;
     const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
-    // Over the first line of the last paragraph.
-    const knownText = [
-      { text: "Known text", confidence: 1, box: { x: 100, y: 1320, width: 900, height: 26 } },
-    ];
-    const result = await service.recognizeDocumentPage({ data, width, height, knownText });
+    // Over the first line of the last paragraph. The capitals are not on the
+    // page, so they show where the text came from.
+    const box = { x: 100, y: 1320, width: 930, height: 26 };
+    const line =
+      "All three harbors show a higher mean level in 2025 than in 2020. Cedar ROSE MOST by";
+    const read = (text: string): ReturnType<typeof service.recognizeDocumentPage> =>
+      service.recognizeDocumentPage({
+        data,
+        width,
+        height,
+        knownText: [{ text, confidence: 1, box }],
+      });
 
-    expect(result.markdown).toContain("Known text");
-    expect(result.markdown).not.toContain("All three harbors");
-    expect(result.markdown).toContain("Known text twelve centimeters");
+    const matching = await read(line);
+    expect(matching.textSource).toBe("known");
+    expect(matching.markdown).toContain("Cedar ROSE MOST by twelve centimeters");
+
+    const wrong = await read("This sentence is about something that is not on the page at all");
+    expect(wrong.textSource).toBe("ocr");
+    expect(wrong.markdown).toContain("All three harbors");
+    expect(wrong.markdown).not.toContain("This sentence");
   }, 60_000);
 
   test("batches keep the input order and settle failures", async () => {

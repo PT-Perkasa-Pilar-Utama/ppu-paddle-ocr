@@ -10,7 +10,26 @@ export type PdfPageSpec = {
   image?: PdfImage;
   /** The page's /Rotate entry, in degrees clockwise. */
   rotate?: number;
+  /**
+   * Draw with /F2, a font whose ToUnicode map gives each letter as the one 13
+   * places on. The page shows the letters in `content`; its text layer does not.
+   */
+  wrongUnicode?: boolean;
 };
+
+/** A ToUnicode map that moves every letter 13 places. */
+const WRONG_UNICODE = [
+  "/CIDInit /ProcSet findresource begin 12 dict begin begincmap",
+  "/CMapName /Wrong def /CMapType 2 def",
+  "1 begincodespacerange <00> <FF> endcodespacerange",
+  "5 beginbfrange",
+  "<20> <40> <0020>",
+  "<41> <4D> <004E>",
+  "<4E> <5A> <0041>",
+  "<61> <6D> <006E>",
+  "<6E> <7A> <0061>",
+  "endbfrange endcmap end end",
+].join("\n");
 
 const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0));
 
@@ -35,17 +54,24 @@ export function buildPdf(pages: readonly PdfPageSpec[]): Uint8Array {
   };
 
   write(latin1("%PDF-1.4\n"));
-  const pageId = (index: number): number => 4 + index * 3;
+  const pageId = (index: number): number => 6 + index * 3;
   const kids = pages.map((_, index) => `${pageId(index)} 0 R`).join(" ");
   object(1, "<< /Type /Catalog /Pages 2 0 R >>");
   object(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
   object(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  for (const [index, { content, image, rotate = 0 }] of pages.entries()) {
+  object(
+    4,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 5 0 R >>"
+  );
+  object(5, `<< /Length ${WRONG_UNICODE.length} >>`, latin1(WRONG_UNICODE));
+  for (const [index, page] of pages.entries()) {
+    const { image, rotate = 0 } = page;
+    const content = page.wrongUnicode ? page.content.replaceAll("/F1", "/F2") : page.content;
     const id = pageId(index);
     const xObject = image ? `/XObject << /Im1 ${id + 2} 0 R >>` : "";
     object(
       id,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate ${rotate} /Contents ${id + 1} 0 R /Resources << /Font << /F1 3 0 R >> ${xObject} >> >>`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate ${rotate} /Contents ${id + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${xObject} >> >>`
     );
     const stream = latin1(content);
     object(id + 1, `<< /Length ${stream.length} >>`, stream);
