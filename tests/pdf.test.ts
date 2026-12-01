@@ -21,6 +21,7 @@ describe("PDF text layer", () => {
       box: { x: i * 10, y: 0, width: 9, height: 12 },
       visible: true,
       angle: 0,
+      font: 1,
       ...change,
     }));
 

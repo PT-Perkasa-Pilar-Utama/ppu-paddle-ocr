@@ -16,6 +16,8 @@ export type PdfChar = {
   visible: boolean;
   /** Rotation in radians. */
   angle: number;
+  /** Identifies the font within its page; 0 when the character has none. */
+  font: number;
 };
 
 const LINE_BREAK_HYPHEN = 2;
@@ -39,6 +41,9 @@ export type TextLayer = {
   /** Words with an undecodable gap. Their pieces are also in `words`. */
   incomplete: IncompleteWord[];
 };
+
+/** Codes that PDFs and pdfium also use for glyphs they know nothing about. */
+const SHARED_CODES: ReadonlySet<number> = new Set([0, REPLACEMENT]);
 
 /** A character with a position, for the steps after unusable ones are left out. */
 type PlacedChar = PdfChar & { box: Box };
@@ -106,17 +111,24 @@ function toWord(chars: readonly PlacedChar[]): RecognitionResult {
   return { text: text.join(""), box: unionBox(chars.map((char) => char.box)), confidence: 1 };
 }
 
+/** The glyph of a gap of one, or null when other glyphs can have the same id. */
+function glyphOf(gap: readonly PlacedChar[]): string | null {
+  const [char, ...others] = gap;
+  if (!char || others.length > 0 || char.font === 0 || SHARED_CODES.has(char.code)) return null;
+  return `${char.font}:${char.code}`;
+}
+
 /** Add a run of characters with no space between them, split at undecodable ones. */
 function addRun(layer: TextLayer, run: readonly PlacedChar[]): void {
   const parts: PlacedChar[][] = [[]];
   let gaps = 0;
-  let missing = 0;
+  const gap: PlacedChar[] = [];
   for (const [index, char] of run.entries()) {
     if (!isBroken(char.code)) {
       parts.at(-1)?.push(char);
       continue;
     }
-    missing++;
+    gap.push(char);
     if (index > 0 && isBroken(run[index - 1].code)) continue;
     gaps++;
     parts.push([]);
@@ -129,7 +141,8 @@ function addRun(layer: TextLayer, run: readonly PlacedChar[]): void {
   layer.incomplete.push({
     before: before?.text ?? "",
     after: after?.text ?? "",
-    missing,
+    missing: gap.length,
+    glyph: glyphOf(gap),
     box: unionBox(run.map((char) => char.box)),
     pieces: known,
   });
