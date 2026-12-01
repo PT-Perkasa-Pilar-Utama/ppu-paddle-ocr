@@ -190,6 +190,18 @@ describe("recognizePdf", () => {
     60_000
   );
 
+  test("keeps slanted words on a line of upright ones", async () => {
+    // A PDF can slant an upright font to make italics. The line is still level.
+    const content =
+      "BT /F1 20 Tf 1 0 0 1 72 700 Tm (Upright words) Tj " +
+      "1 0 0.3 1 206 700 Tm (and slanted words) Tj " +
+      "1 0 0 1 378 700 Tm (together.) Tj ET";
+    const [page] = await recognizePdf(service, buildPdf([{ content }]));
+
+    expect(page?.source).toBe("text-layer");
+    expect(page?.text).toBe("Upright words and slanted words together.");
+  }, 60_000);
+
   test("does not read part of a known word again", async () => {
     // Text detection also finds the tail of the first "p" here.
     const content =

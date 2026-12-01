@@ -134,17 +134,28 @@ export class PdfFile {
     const { malloc, free } = pdfium.pdfium.wasmExports;
     const text = pdfium.FPDFText_LoadPage(page);
     if (!text) return [];
-    // Four doubles for a character box, two integers for a pixel position, then
-    // four floats for a loose box.
-    const out = malloc(56);
+    // Four doubles for a character box, two integers for a pixel position, four
+    // floats for a loose box, then six floats for a matrix.
+    const out = malloc(80);
     const loose = out + 40;
+    const matrix = out + 56;
 
     const toPixel = (x: number, y: number): [number, number] => {
       pdfium.FPDF_PageToDevice(page, 0, 0, width, height, 0, x, y, out + 32, out + 36);
       const { HEAP32 } = heapOf(pdfium);
       return [HEAP32[(out + 32) / 4], HEAP32[(out + 36) / 4]];
     };
-    const readBox = (index: number): Box | null => {
+    // FPDFText_GetCharAngle takes a slanted letter, as in italics made from an
+    // upright font, for a turned one. The matrix's first two numbers give the
+    // direction of the line, which a slant does not change.
+    const readAngle = (index: number): number => {
+      if (!pdfium.FPDFText_GetMatrix(text, index, matrix)) {
+        return pdfium.FPDFText_GetCharAngle(text, index);
+      }
+      const [a, b] = heapOf(pdfium).HEAPF32.slice(matrix / 4, matrix / 4 + 2);
+      return Math.atan2(-b, a);
+    };
+    const readBox = (index: number, angle: number): Box | null => {
       if (!pdfium.FPDFText_GetCharBox(text, index, out, out + 8, out + 16, out + 24)) return null;
       const [left, right, bottom, top] = heapOf(pdfium).HEAPF64.slice(out / 8, out / 8 + 4);
       // The ink of a comma is small and low, so its own box does not line up with
@@ -155,7 +166,6 @@ export class PdfFile {
         loose / 4,
         loose / 4 + 4
       );
-      const angle = pdfium.FPDFText_GetCharAngle(text, index);
       const level = isLoose && Math.abs(Math.sin(angle)) < AXIS_TOLERANCE;
       // Text turned a quarter, which the page's /Rotate entry can turn back.
       const sideways = isLoose && Math.abs(Math.cos(angle)) < AXIS_TOLERANCE;
@@ -177,11 +187,12 @@ export class PdfFile {
       const count = pdfium.FPDFText_CountChars(text);
       for (let index = 0; index < count; index++) {
         const object = pdfium.FPDFText_GetTextObject(text, index);
+        const angle = readAngle(index);
         chars.push({
           code: pdfium.FPDFText_GetUnicode(text, index),
-          box: readBox(index),
+          box: readBox(index, angle),
           visible: !object || pdfium.FPDFTextObj_GetTextRenderMode(object) !== INVISIBLE_TEXT,
-          angle: pdfium.FPDFText_GetCharAngle(text, index) + pageAngle,
+          angle: angle + pageAngle,
         });
       }
       return chars;
