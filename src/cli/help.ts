@@ -16,6 +16,7 @@ Commands:
   detect <image>         Detect text boxes only, no recognition (JSON to stdout)
   batch <pattern...>     OCR many images (globs or a list of paths/URLs)
   stream <pattern...>    OCR many images, printing each result as it finishes
+  document <pattern...>  Read whole pages (images or PDFs) as Markdown
   download-models        Pre-warm the model cache (~/.cache/ppu-paddle-ocr)
   clear-cache            Delete the cached model files
   models                 Print the active models, defaults, and providers
@@ -53,6 +54,21 @@ Document unwarping (recognize / detect / batch / stream):
                                  Boxes stay in the coordinates of the input image.
                                  With download-models: also cache the unwarping model.
 
+Document pipeline (document):
+  --no-orientation               keep sideways and upside-down pages as they are
+  --no-textline-orientation      do not check for upside-down text lines
+  --no-tables                    return tables as text
+  --no-formulas                  do not read formulas as LaTeX (saves a ~118 MB model)
+  --scripts <presets>            comma-separated presets that read uncertain text again,
+                                 e.g. v5-thai-mobile,v5-arabic-mobile
+  --include-furniture            keep page headers, footers and page numbers in the Markdown
+  --no-text-layer                (PDF) read every page with OCR
+  --dpi <n>                      (PDF) resolution the pages are rendered at (default 200)
+  --password <text>              (PDF) password of an encrypted file
+  --document                     (download-models) also cache the document models (~263 MB)
+                                 PDF input needs the @embedpdf/pdfium package; the standalone
+                                 binaries include it.
+
 Detection tuning (also apply to detect):
   --save-crops <dir>             (detect only) save each region as crop_NNN.png
   --max-side-length <n|auto>     longest side before downscale (default auto)
@@ -84,5 +100,6 @@ Examples:
   ppu-paddle-ocr recognize curled-receipt.jpg --unwarp
   ppu-paddle-ocr recognize https://example.com/invoice.png --json --pretty
   ppu-paddle-ocr batch "scans/*.png" --strategy cross-line -o results.json --json
+  ppu-paddle-ocr document report.pdf -o report.md
   ppu-paddle-ocr download-models --verbose
 `;

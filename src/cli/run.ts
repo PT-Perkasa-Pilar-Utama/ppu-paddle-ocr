@@ -20,6 +20,7 @@ import {
   runRecognize,
   runStream,
 } from "./commands.js";
+import { runDocument } from "./document.js";
 import { USAGE } from "./help.js";
 import { CliError, readVersion } from "./io.js";
 import type { CliValues } from "./options.js";
@@ -35,6 +36,8 @@ async function dispatch(command: string, rest: string[], values: CliValues): Pro
       return runBatch(rest, values);
     case "stream":
       return runStream(rest, values);
+    case "document":
+      return runDocument(rest, values);
     case "download-models":
       return runDownloadModels(values);
     case "clear-cache":
