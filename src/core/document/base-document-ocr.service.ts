@@ -19,7 +19,7 @@ import { toCanvas } from "../image-source.js";
 import type { CoreCanvas } from "../platform.js";
 import { holdsCentre, intersectionOverUnion } from "./geometry.js";
 import type { IncompleteWord } from "./incomplete-word.js";
-import { fillGap } from "./incomplete-word.js";
+import { fillGaps } from "./incomplete-word.js";
 import { knownTextMatches, linesToCheck } from "./known-text.js";
 import type { LoadedDocument } from "./load.js";
 import { loadDocument } from "./load.js";
@@ -175,16 +175,16 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
       this.options.recognition?.charactersDictionary,
       "per-box"
     );
-    const replaced = new Set<RecognitionResult>();
-    const filled: RecognitionResult[] = [];
-    for (const word of incomplete) {
-      const reading = readings.find((r) => intersectionOverUnion(r.box, word.box) > SAME_WORD_IOU);
-      const whole = reading && fillGap(word, reading);
-      if (!whole) continue;
-      filled.push(whole);
-      for (const piece of word.pieces) replaced.add(piece);
-    }
-    return [...known.filter((word) => !replaced.has(word)), ...filled];
+    const filled = fillGaps(
+      new Map(
+        incomplete.map((word) => [
+          word,
+          readings.find((r) => intersectionOverUnion(r.box, word.box) > SAME_WORD_IOU),
+        ])
+      )
+    );
+    const replaced = new Set([...filled.keys()].flatMap((word) => word.pieces));
+    return [...known.filter((word) => !replaced.has(word)), ...filled.values()];
   }
 
   private requireReaders(): TextReaders {

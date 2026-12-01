@@ -193,6 +193,7 @@ export class PdfFile {
           box: readBox(index, angle),
           visible: !object || pdfium.FPDFTextObj_GetTextRenderMode(object) !== INVISIBLE_TEXT,
           angle: angle + pageAngle,
+          font: object ? pdfium.FPDFTextObj_GetFont(object) : 0,
         });
       }
       return chars;
