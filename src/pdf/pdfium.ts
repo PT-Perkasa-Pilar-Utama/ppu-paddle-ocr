@@ -12,6 +12,8 @@ const WHITE = 0xffffffff;
 const ERROR_PASSWORD = 4;
 const INVISIBLE_TEXT = 3;
 const POINTS_PER_INCH = 72;
+/** Sine or cosine of the angle below which text runs along an axis of the page. */
+const AXIS_TOLERANCE = 0.1;
 
 /**
  * Longest side of a rendered page, in pixels. A poster-sized page is rendered
@@ -19,7 +21,12 @@ const POINTS_PER_INCH = 72;
  */
 const MAX_SIDE = 5000;
 
-type Heap = { HEAPU8: Uint8Array; HEAP32: Int32Array; HEAPF64: Float64Array };
+type Heap = {
+  HEAPU8: Uint8Array;
+  HEAP32: Int32Array;
+  HEAPF32: Float32Array;
+  HEAPF64: Float64Array;
+};
 
 /** The module's memory. Read it after each call: memory growth replaces these views. */
 function heapOf(pdfium: WrappedPdfiumModule): Heap {
@@ -31,10 +38,13 @@ function heapOf(pdfium: WrappedPdfiumModule): Heap {
     module.HEAPU8 instanceof Uint8Array &&
     "HEAP32" in module &&
     module.HEAP32 instanceof Int32Array &&
+    "HEAPF32" in module &&
+    module.HEAPF32 instanceof Float32Array &&
     "HEAPF64" in module &&
     module.HEAPF64 instanceof Float64Array
   ) {
-    return { HEAPU8: module.HEAPU8, HEAP32: module.HEAP32, HEAPF64: module.HEAPF64 };
+    const { HEAPU8, HEAP32, HEAPF32, HEAPF64 } = module;
+    return { HEAPU8, HEAP32, HEAPF32, HEAPF64 };
   }
   throw new Error("The pdfium module does not expose its memory.");
 }
@@ -124,8 +134,10 @@ export class PdfFile {
     const { malloc, free } = pdfium.pdfium.wasmExports;
     const text = pdfium.FPDFText_LoadPage(page);
     if (!text) return [];
-    // Four doubles for a character box, then two integers for a pixel position.
-    const out = malloc(40);
+    // Four doubles for a character box, two integers for a pixel position, then
+    // four floats for a loose box.
+    const out = malloc(56);
+    const loose = out + 40;
 
     const toPixel = (x: number, y: number): [number, number] => {
       pdfium.FPDF_PageToDevice(page, 0, 0, width, height, 0, x, y, out + 32, out + 36);
@@ -135,8 +147,20 @@ export class PdfFile {
     const readBox = (index: number): Box | null => {
       if (!pdfium.FPDFText_GetCharBox(text, index, out, out + 8, out + 16, out + 24)) return null;
       const [left, right, bottom, top] = heapOf(pdfium).HEAPF64.slice(out / 8, out / 8 + 4);
-      const [x1, y1] = toPixel(left, top);
-      const [x2, y2] = toPixel(right, bottom);
+      // The ink of a comma is small and low, so its own box does not line up with
+      // the letters next to it. The loose box is as tall as the line of text. It
+      // is not used along the line, where it hides the gaps between words.
+      const isLoose = pdfium.FPDFText_GetLooseCharBox(text, index, loose);
+      const [looseLeft, looseTop, looseRight, looseBottom] = heapOf(pdfium).HEAPF32.slice(
+        loose / 4,
+        loose / 4 + 4
+      );
+      const angle = pdfium.FPDFText_GetCharAngle(text, index);
+      const level = isLoose && Math.abs(Math.sin(angle)) < AXIS_TOLERANCE;
+      // Text turned a quarter, which the page's /Rotate entry can turn back.
+      const sideways = isLoose && Math.abs(Math.cos(angle)) < AXIS_TOLERANCE;
+      const [x1, y1] = toPixel(sideways ? looseLeft : left, level ? looseTop : top);
+      const [x2, y2] = toPixel(sideways ? looseRight : right, level ? looseBottom : bottom);
       // A rotated page swaps the corners.
       return {
         x: Math.min(x1, x2),
