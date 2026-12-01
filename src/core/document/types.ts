@@ -12,7 +12,10 @@ export type DocumentItem = RecognitionResult & { kind: "text" | "formula" };
 
 /** One table cell with its text. */
 export type TableCell = TableCellSlot & {
-  /** The cell's text, lines separated by newlines. */
+  /**
+   * The cell's text, lines separated by newlines. A formula is LaTeX between $
+   * signs, except that one that is only numbers is plain text.
+   */
   text: string;
 };
 

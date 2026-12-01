@@ -10,6 +10,7 @@ import { codeText } from "./code.js";
 import { shareInside, unionBox } from "./geometry.js";
 import { withHeadingLevels } from "./headings.js";
 import { tableHtml } from "./markdown.js";
+import { plainFormula } from "./plain-formula.js";
 import type { DocumentBlock, DocumentItem, TableCell } from "./types.js";
 
 /** Text belongs to a region when at least this share of its box is inside. */
@@ -45,6 +46,14 @@ function centreDistance(a: Box, b: Box): number {
   );
 }
 
+/** Text of a cell, with numbers as plain text and any other formula between $ signs. */
+function cellText(items: readonly DocumentItem[]): string {
+  const shown = items.map((item) =>
+    item.kind === "formula" ? { ...item, text: plainFormula(item.text) ?? `$${item.text}$` } : item
+  );
+  return linesText(toLines(shown));
+}
+
 /** Put each item in the cell that holds most of it, or else in the nearest cell. */
 export function fillCells(
   slots: readonly TableCellSlot[],
@@ -67,7 +76,7 @@ export function fillCells(
     }
     if (best) contents.get(best)?.push(item);
   }
-  return slots.map((slot) => ({ ...slot, text: linesText(toLines(contents.get(slot) ?? [])) }));
+  return slots.map((slot) => ({ ...slot, text: cellText(contents.get(slot) ?? []) }));
 }
 
 /** Each region's items, and the items no region holds. */
