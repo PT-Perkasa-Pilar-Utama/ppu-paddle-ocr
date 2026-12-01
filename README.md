@@ -39,6 +39,8 @@ await service.destroy();
 - [Choosing a Model and Configuration](#choosing-a-model-and-configuration)
 - [Image Preprocessing](#image-preprocessing)
 - [Document Unwarping](#document-unwarping)
+- [Document Pipeline](#document-pipeline)
+  - [PDF Input](#pdf-input)
 - [Processing Engine](#processing-engine)
 - [Web / Browser Support](#web--browser-support)
   - [Using a Bundler](#using-a-bundler-vite-webpack-etc)
@@ -68,6 +70,7 @@ await service.destroy();
   - [SessionOptions](#sessionoptions)
   - [ProcessingOptions](#processingoptions)
   - [UnwarpingOptions](#unwarpingoptions)
+  - [DocumentOptions](#documentoptions)
 - [Benchmark](#benchmark)
 - [Ecosystem](#ecosystem)
 - [Contributing](#contributing)
@@ -342,6 +345,9 @@ bunx ppu-paddle-ocr batch "scans/*.png" --strategy cross-line --json -o results.
 # print each result as it finishes
 bunx ppu-paddle-ocr stream "scans/*.png"
 
+# whole pages (images or PDFs) as Markdown
+bunx ppu-paddle-ocr document report.pdf -o report.md
+
 # pick a catalogue preset by name (granular --model-* flags override parts)
 bunx ppu-paddle-ocr recognize receipt.jpg --model v6-tiny
 bunx ppu-paddle-ocr recognize receipt.jpg --model v5-thai-mobile
@@ -524,7 +530,7 @@ processor.destroy();
 
 ### Document Correction (Rotated or Warped Pages)
 
-ppu-paddle-ocr deliberately ships no orientation-classifier models - most inputs don't need them, and skipping them keeps the default path fast. For scans that arrive rotated (90/180/270), curved, or photographed at an angle, compose with [ppu-doc-correction](https://github.com/PT-Perkasa-Pilar-Utama/ppu-doc-correction), which provides exactly those models as independent, lazy-loading services:
+`recognize()` loads no orientation models, because most inputs do not need them. The opt-in [Document Pipeline](#document-pipeline) turns rotated pages and upside-down lines by itself. To correct rotated scans (90/180/270) before `recognize()`, compose with [ppu-doc-correction](https://github.com/PT-Perkasa-Pilar-Utama/ppu-doc-correction), which provides exactly those models as independent, lazy-loading services:
 
 ```ts
 import { DocOrientService } from "ppu-doc-correction";
@@ -557,6 +563,75 @@ await PaddleOcrService.downloadModels({ unwarping: true });
 ```
 
 The model is PaddleOCR's UVDoc, exported to output its deformation grid; the stock `UVDoc.onnx` is rejected, and [`examples/export-unwarping-grid-onnx.py`](./examples/export-unwarping-grid-onnx.py) converts it. On the CLI, add `--unwarp`. On the [REST server](/apps/serve/README.md), set `UNWARPING_ENABLED=true`. The stage handles one page per photo. [docs/DESIGN.md](./docs/DESIGN.md#unwarping-stage) describes how it works.
+
+## Document Pipeline
+
+`recognizeDocument()` reads a whole page: it returns layout blocks in reading order, and the page as Markdown. It is off by default, and it does not change `recognize()` or `detect()`.
+
+```ts
+const service = new PaddleOcrService({ document: { enabled: true } });
+await service.initialize(); // also loads the document models (about 263 MB, cached on Node and Bun)
+
+const page = await service.recognizeDocument(imageBuffer);
+console.log(page.markdown);
+
+for (const block of page.blocks) {
+  if (block.type === "table") console.log(block.html, block.cells);
+  if (block.type === "formula") console.log(block.latex);
+}
+```
+
+| Stage                                           | Model                       |   Size | Turn off with                |
+| :---------------------------------------------- | :-------------------------- | -----: | :--------------------------- |
+| Page orientation (0/90/180/270)                 | PP-LCNet_x1_0_doc_ori       |   7 MB | `orientation: false`         |
+| [Unwarping](#document-unwarping)                | UVDoc                       |  30 MB | off unless enabled           |
+| Layout and reading order                        | PP-DocLayoutV3              | 130 MB | always on                    |
+| Formulas to LaTeX, inline and on their own line | pix2text-mfr                | 118 MB | `formulas: false`            |
+| Upside-down text lines                          | PP-LCNet_x0_25_textline_ori |   1 MB | `textlineOrientation: false` |
+| Table rows, columns, and merged cells, as HTML  | SLANet_plus                 |   8 MB | `tables: false`              |
+
+Set a stage to `false` in the constructor to skip its download, or in a call to skip it for one page. Asking a call for a stage that was not loaded throws. On an Apple Silicon laptop, the test page (two columns, a table, and a formula) takes about 3 seconds on Node or Bun and about 9 to 14 seconds on WASM.
+
+```ts
+// batch and stream take the same controls as batchRecognize()
+const pages = await service.batchRecognizeDocument(images, { concurrency: 1, settle: true });
+for await (const item of service.batchRecognizeDocumentStream(images)) console.log(item.index);
+
+// one page, no service to manage
+const { markdown } = await ocrDocument(imageBuffer, { document: { formulas: false } });
+
+// pages that mix scripts: these recognizers read uncertain text again
+new PaddleOcrService({ document: { enabled: true, scripts: ["v5-thai-mobile"] } });
+
+// fill the cache for CI or Docker builds (Node and Bun)
+await PaddleOcrService.downloadModels({ document: true });
+```
+
+- **Boxes** are in the coordinates of the image you passed in. `rotation` says how far the page was turned.
+- **Text outside every layout region** is kept, in blocks labelled `"unassigned"`.
+- **Page headers, footers, and page numbers** that layout finds stay out of `markdown` unless you set `includeFurniture: true`. They are always in `blocks` and `text`.
+- **Results are not cached**, unlike those of `recognize()`.
+
+**Limits.** Tables without ruled lines can lose columns: on the sample receipt, item names and prices share a cell. A detected text box that spans two cells goes to one of them. A formula longer than 256 tokens is read as plain text, because decoding slows down with length and blocks the thread (about 5 seconds at 256 tokens). There is no handwriting model, language model, chart reader, or seal-text model. pix2text-mfr is not a PaddleOCR model: Paddle publishes no ONNX formula model. Its model card says MIT. You can replace it with `model.formulaEncoder`, `model.formulaDecoder`, and `model.formulaTokenizer`.
+
+### PDF Input
+
+`ppu-paddle-ocr/pdf` reads PDFs on Node, Bun, Deno, and the web. It needs Node 20.16 or later and one more package; React Native is not supported.
+
+```bash
+npm install @embedpdf/pdfium
+```
+
+```ts
+import { recognizePdf, recognizePdfStream } from "ppu-paddle-ocr/pdf";
+
+const pages = await recognizePdf(service, pdfBytes);
+for await (const page of recognizePdfStream(service, pdfBytes, { dpi: 150 })) {
+  console.log(page.pageNumber, page.source, page.markdown);
+}
+```
+
+The PDF's own text is used where it can be trusted, and OCR reads everything it does not cover, so a scan with a digital stamp keeps both. Hidden text (a scanner's own OCR), turned text, and fonts that do not map to Unicode are read with OCR. `source` is `"text-layer"` or `"ocr"`. Set `textLayer: "never"` to use OCR only, and `password` for an encrypted file. Pages render at `dpi` (default 200), and boxes are in those pixels. Browsers fetch pdfium from jsDelivr unless you pass `pdfiumWasm`.
 
 ## Processing Engine
 
@@ -1046,6 +1121,8 @@ Extends `RecognizeOptions` (applied to every image) for `batchRecognize()` / `ba
 | `charactersDictionary` | `string \| ArrayBuffer` | Optional (uses default English dictionary) | Path, URL, or buffer of the dictionary file.                                               |
 | `unwarping`            | `string \| ArrayBuffer` |   Optional (uses `UNWARPING_MODEL_URL`)    | Path, URL, or buffer for the unwarping model. Loaded only when `unwarping.enabled` is set. |
 
+The [Document Pipeline](#document-pipeline) models can be replaced the same way: `layout`, `orientation`, `textlineOrientation`, `table`, `formulaEncoder`, `formulaDecoder`, and `formulaTokenizer`.
+
 > Leave a trailing newline in your dictionary file.
 
 ### `DetectionOptions`
@@ -1165,6 +1242,19 @@ volume is bounded and known. A model URL you pass yourself is never rewritten.
 | `enabled` | `boolean` | `false` | Load the unwarping model during `initialize()` and flatten every image unless a call passes `unwarp: false`. See [Document Unwarping](#document-unwarping). |
 
 `DEFAULT_UNWARPING_OPTIONS` holds the default. The package also exports `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, and `UnwarpSkipReason`.
+
+### `DocumentOptions`
+
+| Property              |      Type       | Default | Description                                                               |
+| :-------------------- | :-------------: | :-----: | :------------------------------------------------------------------------ |
+| `enabled`             |    `boolean`    | `false` | Load the document models during `initialize()`.                           |
+| `orientation`         |    `boolean`    | `true`  | Turn sideways and upside-down pages upright.                              |
+| `textlineOrientation` |    `boolean`    | `true`  | Read lines that may be upside down both ways and keep the better reading. |
+| `tables`              |    `boolean`    | `true`  | Read table structure. When off, tables are text.                          |
+| `formulas`            |    `boolean`    | `true`  | Read formulas as LaTeX. When off, they go through text recognition.       |
+| `scripts`             | `ModelPreset[]` |  `[]`   | Presets that read uncertain text again; the most confident reading wins.  |
+
+`recognizeDocument()` takes the four stage switches per call, plus `includeFurniture` and `unwarp`. The batch methods add the batch controls. See [Document Pipeline](#document-pipeline).
 
 ## Benchmark
 
