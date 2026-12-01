@@ -1,0 +1,3 @@
+# A PDF without NUL bytes looks like text to Git, and new line endings on a
+# Windows checkout would break its byte offsets.
+*.pdf binary
