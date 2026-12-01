@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
+const FONTS = {
+  plain: "/F1",
+  /**
+   * Its ToUnicode map gives each letter as the one 13 places on. The page
+   * shows the letters in `content`; its text layer does not.
+   */
+  wrongUnicode: "/F2",
+  /**
+   * Its ToUnicode map gives a control code for each hyphen, as some fonts do
+   * for minus signs and ligatures.
+   */
+  undecodableHyphen: "/F3",
+} as const;
+
 /** A JPEG drawn over the whole page. */
 export type PdfImage = { jpeg: Uint8Array; width: number; height: number };
 
@@ -10,11 +24,8 @@ export type PdfPageSpec = {
   image?: PdfImage;
   /** The page's /Rotate entry, in degrees clockwise. */
   rotate?: number;
-  /**
-   * Draw with /F2, a font whose ToUnicode map gives each letter as the one 13
-   * places on. The page shows the letters in `content`; its text layer does not.
-   */
-  wrongUnicode?: boolean;
+  /** The font the content's /F1 stands for. Plain Helvetica by default. */
+  font?: keyof typeof FONTS;
 };
 
 /** A ToUnicode map that moves every letter 13 places. */
@@ -28,6 +39,18 @@ const WRONG_UNICODE = [
   "<4E> <5A> <0041>",
   "<61> <6D> <006E>",
   "<6E> <7A> <0061>",
+  "endbfrange endcmap end end",
+].join("\n");
+
+/** A ToUnicode map that is right for every character but the hyphen. */
+const UNDECODABLE_HYPHEN = [
+  "/CIDInit /ProcSet findresource begin 12 dict begin begincmap",
+  "/CMapName /Hyphen def /CMapType 2 def",
+  "1 begincodespacerange <00> <FF> endcodespacerange",
+  "3 beginbfrange",
+  "<20> <2C> <0020>",
+  "<2D> <2D> <0001>",
+  "<2E> <7E> <002E>",
   "endbfrange endcmap end end",
 ].join("\n");
 
@@ -54,7 +77,7 @@ export function buildPdf(pages: readonly PdfPageSpec[]): Uint8Array {
   };
 
   write(latin1("%PDF-1.4\n"));
-  const pageId = (index: number): number => 6 + index * 3;
+  const pageId = (index: number): number => 8 + index * 3;
   const kids = pages.map((_, index) => `${pageId(index)} 0 R`).join(" ");
   object(1, "<< /Type /Catalog /Pages 2 0 R >>");
   object(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
@@ -64,14 +87,19 @@ export function buildPdf(pages: readonly PdfPageSpec[]): Uint8Array {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 5 0 R >>"
   );
   object(5, `<< /Length ${WRONG_UNICODE.length} >>`, latin1(WRONG_UNICODE));
+  object(
+    6,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>"
+  );
+  object(7, `<< /Length ${UNDECODABLE_HYPHEN.length} >>`, latin1(UNDECODABLE_HYPHEN));
   for (const [index, page] of pages.entries()) {
     const { image, rotate = 0 } = page;
-    const content = page.wrongUnicode ? page.content.replaceAll("/F1", "/F2") : page.content;
+    const content = page.content.replaceAll("/F1", FONTS[page.font ?? "plain"]);
     const id = pageId(index);
     const xObject = image ? `/XObject << /Im1 ${id + 2} 0 R >>` : "";
     object(
       id,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate ${rotate} /Contents ${id + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${xObject} >> >>`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate ${rotate} /Contents ${id + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 6 0 R >> ${xObject} >> >>`
     );
     const stream = latin1(content);
     object(id + 1, `<< /Length ${stream.length} >>`, stream);

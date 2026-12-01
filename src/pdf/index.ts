@@ -30,7 +30,7 @@ import { finishPages } from "../core/document/multi-page.js";
 import type { DocumentPageResult, DocumentResult } from "../core/document/types.js";
 import type { RecognizeDocumentOptions } from "../interface.js";
 import { PdfFile } from "./pdfium.js";
-import { trustedWords } from "./text-layer.js";
+import { readTextLayer } from "./text-layer.js";
 
 /** The pdfium release whose WebAssembly file browsers fetch by default. */
 export const PDFIUM_VERSION = "2.15.1";
@@ -163,9 +163,14 @@ export async function* recognizePdfStream(
   try {
     for (let index = 0; index < file.pageCount; index++) {
       const { data, width, height, chars } = file.readPage(index, dpi);
-      const words = textLayer === "auto" ? trustedWords(chars) : null;
+      const layer = textLayer === "auto" ? readTextLayer(chars) : null;
       const result = await service.recognizeDocumentPage(
-        { data, width, height, ...(words ? { knownText: words } : {}) },
+        {
+          data,
+          width,
+          height,
+          ...(layer ? { knownText: layer.words, incompleteWords: layer.incomplete } : {}),
+        },
         perPage
       );
       const { textSource, ...page } = result;
