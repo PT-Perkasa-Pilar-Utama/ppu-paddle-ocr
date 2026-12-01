@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { PaddleOcrService } from "../src/index.js";
 import { countPdfPages, recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
 import type { PdfChar } from "../src/pdf/text-layer.js";
-import { trustedWords } from "../src/pdf/text-layer.js";
+import { readTextLayer } from "../src/pdf/text-layer.js";
 import type { PdfImage } from "./pdf-fixture.js";
 import { buildPdf } from "./pdf-fixture.js";
 
@@ -26,16 +26,16 @@ describe("PDF text layer", () => {
 
   test("splits words at spaces and wide gaps", () => {
     const far = chars("c", { box: { x: 80, y: 0, width: 9, height: 12 } });
-    const words = trustedWords([...chars("ab cd"), ...far]);
-    expect(words?.map((word) => word.text)).toEqual(["ab", "cd", "c"]);
+    const layer = readTextLayer([...chars("ab cd"), ...far]);
+    expect(layer?.words.map((word) => word.text)).toEqual(["ab", "cd", "c"]);
   });
 
   test("leaves the page to OCR when the text is hidden, undecodable or turned", () => {
-    expect(trustedWords([])).toBeNull();
-    expect(trustedWords(chars("hidden", { visible: false }))).toBeNull();
-    expect(trustedWords([...chars("ok"), ...chars("x", { code: 0xe001 })])).toBeNull();
-    expect(trustedWords(chars("turned", { angle: Math.PI / 2 }))).toBeNull();
-    expect(trustedWords(chars("full", { angle: Math.PI * 2 }))).toHaveLength(1);
+    expect(readTextLayer([])).toBeNull();
+    expect(readTextLayer(chars("hidden", { visible: false }))).toBeNull();
+    expect(readTextLayer([...chars("ok"), ...chars("x", { code: 0xe001 })])).toBeNull();
+    expect(readTextLayer(chars("turned", { angle: Math.PI / 2 }))).toBeNull();
+    expect(readTextLayer(chars("full", { angle: Math.PI * 2 }))?.words).toHaveLength(1);
   });
 });
 
@@ -147,7 +147,10 @@ describe("recognizePdf", () => {
   }, 60_000);
 
   test("reads the page when its text decodes to something else", async () => {
-    const [page] = await recognizePdf(service, buildPdf([{ content: drawn, wrongUnicode: true }]));
+    const [page] = await recognizePdf(
+      service,
+      buildPdf([{ content: drawn, font: "wrongUnicode" }])
+    );
 
     expect(page?.source).toBe("ocr");
     expect(page?.text).toContain("The harbor office records every ship");
@@ -212,6 +215,14 @@ describe("recognizePdf", () => {
 
     expect(page?.source).toBe("text-layer");
     expect(page?.text).toBe("Upright words and slanted words together.");
+  }, 60_000);
+
+  test("fills in a minus sign the PDF cannot decode", async () => {
+    const content = text(72, 700, "The balance changed by -12,450.00 during the last year");
+    const [page] = await recognizePdf(service, buildPdf([{ content, font: "undecodableHyphen" }]));
+
+    expect(page?.source).toBe("text-layer");
+    expect(page?.text).toBe("The balance changed by -12,450.00 during the last year");
   }, 60_000);
 
   test("can read every page with OCR", async () => {

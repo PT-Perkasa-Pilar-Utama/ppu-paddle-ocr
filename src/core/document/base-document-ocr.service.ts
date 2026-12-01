@@ -17,7 +17,9 @@ import type { BatchItemResult } from "../batch.js";
 import { collectBatch, streamBatch } from "../batch.js";
 import { toCanvas } from "../image-source.js";
 import type { CoreCanvas } from "../platform.js";
-import { holdsCentre } from "./geometry.js";
+import { holdsCentre, intersectionOverUnion } from "./geometry.js";
+import type { IncompleteWord } from "./incomplete-word.js";
+import { fillGap } from "./incomplete-word.js";
 import { knownTextMatches, linesToCheck } from "./known-text.js";
 import type { LoadedDocument } from "./load.js";
 import { loadDocument } from "./load.js";
@@ -36,7 +38,15 @@ export type DocumentPage = {
    * OCR reads only the text these items do not cover.
    */
   knownText?: readonly RecognitionResult[];
+  /**
+   * Words of `knownText` with a gap that could not be decoded. OCR reads each
+   * one to fill in its gap, and leaves its pieces as they are if it cannot.
+   */
+  incompleteWords?: readonly IncompleteWord[];
 };
+
+/** A reading belongs to a word above this overlap; crop scaling can move a box by a pixel. */
+const SAME_WORD_IOU = 0.5;
 
 /** The services that find and read text. */
 type TextReaders = { detector: BaseDetectionService; recognitor: BaseRecognitionService };
@@ -124,7 +134,10 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     imageData.data.set(page.data);
     ctx.putImageData(imageData, 0, 0);
     const given = page.knownText ?? null;
-    const known = given && (await this.isOnPage(canvas, given)) ? given : null;
+    const known =
+      given && (await this.isOnPage(canvas, given))
+        ? await this.fillGaps(canvas, given, page.incompleteWords ?? [])
+        : null;
     const result = await this.runDocument(canvas, known, options);
     return { ...result, textSource: known ? "known" : "ocr" };
   }
@@ -147,6 +160,31 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     const matches = knownTextMatches(lines, readings);
     if (!matches) this.log("The known text does not match the page; reading the page instead");
     return matches;
+  }
+
+  /** Read the incomplete words, and replace the pieces of those that could be filled in. */
+  private async fillGaps(
+    canvas: CoreCanvas,
+    known: readonly RecognitionResult[],
+    incomplete: readonly IncompleteWord[]
+  ): Promise<readonly RecognitionResult[]> {
+    if (incomplete.length === 0) return known;
+    const readings = await this.requireReaders().recognitor.run(
+      canvas,
+      incomplete.map((word) => word.box),
+      this.options.recognition?.charactersDictionary,
+      "per-box"
+    );
+    const replaced = new Set<RecognitionResult>();
+    const filled: RecognitionResult[] = [];
+    for (const word of incomplete) {
+      const reading = readings.find((r) => intersectionOverUnion(r.box, word.box) > SAME_WORD_IOU);
+      const whole = reading && fillGap(word, reading);
+      if (!whole) continue;
+      filled.push(whole);
+      for (const piece of word.pieces) replaced.add(piece);
+    }
+    return [...known.filter((word) => !replaced.has(word)), ...filled];
   }
 
   private requireReaders(): TextReaders {
