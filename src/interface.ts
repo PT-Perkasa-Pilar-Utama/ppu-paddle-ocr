@@ -76,6 +76,12 @@ export type ModelPathOptions = {
   /** Table structure model (SLANet or SLANet_plus, 488 px input). */
   table?: ArrayBuffer | string;
 
+  /** SLANeXt model, 512 px input. Only with `document.tables: "accurate"`, as is the next. */
+  accurateTable?: ArrayBuffer | string;
+
+  /** Table cell detection model (RT-DETR-L table_cell_det). */
+  tableCells?: ArrayBuffer | string;
+
   /**
    * Formula image encoder. The three formula files belong to one model, so
    * replace them together.
@@ -441,7 +447,21 @@ export type DocumentStageOptions = {
  * Controls the document pipeline behind `recognizeDocument()`, which returns
  * layout blocks and Markdown. It does not change `recognize()` or `detect()`.
  */
-export type DocumentOptions = DocumentStageOptions & {
+export type DocumentOptions = Omit<DocumentStageOptions, "tables"> & {
+  /**
+   * Read the rows, columns and merged cells of tables. When off, a table is
+   * returned as text.
+   *
+   * `true` uses a small model (about 8 MB). `"accurate"` also loads two large
+   * ones (about 497 MB), uses them where they agree on the cells of every row,
+   * and uses the small model elsewhere. Each table took about 2 seconds more
+   * with onnxruntime-node on an Apple silicon CPU, and about 9 seconds with
+   * onnxruntime-web on one thread. It has not been tested in a real browser or
+   * on React Native.
+   * @default true
+   */
+  tables?: boolean | "accurate";
+
   /**
    * Load the document models during `initialize()`: about 263 MB with every
    * stage on, of which layout is 130 MB.

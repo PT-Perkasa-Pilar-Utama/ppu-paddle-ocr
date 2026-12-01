@@ -4,8 +4,8 @@
 import type { InferenceSession } from "onnxruntime-common";
 import type { Box } from "../../interface.js";
 import { clipBox, intersectionOverUnion, shareInside } from "../document/geometry.js";
-import type { FloatOutput, PixelFormat } from "../document/image-tensor.js";
-import { resizeRegion, takeFloatOutput, writeCanvasToTensor } from "../document/image-tensor.js";
+import type { FloatOutput } from "../document/image-tensor.js";
+import { runPaddleDetector } from "../document/paddle-detector.js";
 import type { CoreCanvas, PlatformProvider } from "../platform.js";
 
 /** PP-DocLayout's classes, in the order of the model's class ids. */
@@ -50,7 +50,6 @@ export type LayoutRegion = {
 };
 
 const INPUT_SIZE = 800;
-const FORMAT: PixelFormat = { order: "rgb", mean: [0, 0, 0], std: [1, 1, 1] };
 const MIN_SCORE = 0.5;
 /** Two regions of one label merge when this share of the smaller lies in the larger. */
 const CONTAINED_SHARE = 0.6;
@@ -113,28 +112,14 @@ export class LayoutService {
   public async run(canvas: CoreCanvas): Promise<LayoutRegion[]> {
     const { width, height } = canvas;
     const whole = { x: 0, y: 0, width, height };
-    const resized = resizeRegion(this.platform, canvas, whole, INPUT_SIZE, INPUT_SIZE);
-    const pixels = new Float32Array(3 * INPUT_SIZE * INPUT_SIZE);
-    writeCanvasToTensor(resized, FORMAT, pixels, INPUT_SIZE, INPUT_SIZE);
-
-    const { Tensor } = this.platform.ort;
-    const feeds = {
-      image: new Tensor("float32", pixels, [1, 3, INPUT_SIZE, INPUT_SIZE]),
-      im_shape: new Tensor("float32", Float32Array.of(INPUT_SIZE, INPUT_SIZE), [1, 2]),
-      scale_factor: new Tensor(
-        "float32",
-        Float32Array.of(INPUT_SIZE / height, INPUT_SIZE / width),
-        [1, 2]
-      ),
-    };
-    try {
-      // V3 also returns a 200x200 mask per region; only the rows are fetched.
-      const rows = this.session.outputNames[0];
-      if (rows === undefined) throw new Error("Layout model declares no output.");
-      const results = await this.session.run(feeds, [rows]);
-      return decodeLayout(takeFloatOutput(results, rows, "Layout"), { width, height });
-    } finally {
-      for (const tensor of Object.values(feeds)) tensor.dispose();
-    }
+    const output = await runPaddleDetector(
+      this.platform,
+      this.session,
+      canvas,
+      whole,
+      INPUT_SIZE,
+      "Layout"
+    );
+    return decodeLayout(output, { width, height });
   }
 }
