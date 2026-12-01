@@ -10,6 +10,11 @@ export type QuarterTurn = 0 | 90 | 180 | 270;
 /** The quarter turns in the order PaddleOCR's page classifier scores them. */
 export const QUARTER_TURNS: readonly QuarterTurn[] = [0, 90, 180, 270];
 
+/** The turn that equals turning by `a`, then by `b`. */
+export function addTurns(a: QuarterTurn, b: QuarterTurn): QuarterTurn {
+  return QUARTER_TURNS[((a + b) / 90) % 4];
+}
+
 /** Draw `canvas` turned counter-clockwise; a turn of 0 returns the input itself. */
 export function rotateCanvas(
   platform: PlatformProvider,

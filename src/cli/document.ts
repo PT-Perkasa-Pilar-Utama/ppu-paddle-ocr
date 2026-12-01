@@ -52,6 +52,7 @@ export function buildDocumentOptions(values: CliValues): DocumentOptions {
   return {
     enabled: true,
     orientation: !values["no-orientation"],
+    deskew: !values["no-deskew"],
     textlineOrientation: !values["no-textline-orientation"],
     tables: !values["no-tables"],
     formulas: !values["no-formulas"],

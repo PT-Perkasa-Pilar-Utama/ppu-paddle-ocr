@@ -56,6 +56,7 @@ Document unwarping (recognize / detect / batch / stream):
 
 Document pipeline (document):
   --no-orientation               keep sideways and upside-down pages as they are
+  --no-deskew                    do not straighten tilted pages
   --no-textline-orientation      do not check for upside-down text lines
   --no-tables                    return tables as text
   --no-formulas                  do not read formulas as LaTeX (saves a ~118 MB model)

@@ -15,13 +15,23 @@ describe("document flags", () => {
     expect(buildDocumentOptions({})).toEqual({
       enabled: true,
       orientation: true,
+      deskew: true,
       textlineOrientation: true,
       tables: true,
       formulas: true,
       scripts: [],
     });
-    const some = buildDocumentOptions({ "no-tables": true, scripts: "v5-thai-mobile" });
-    expect(some).toMatchObject({ tables: false, formulas: true, scripts: ["v5-thai-mobile"] });
+    const some = buildDocumentOptions({
+      "no-tables": true,
+      "no-deskew": true,
+      scripts: "v5-thai-mobile",
+    });
+    expect(some).toMatchObject({
+      deskew: false,
+      tables: false,
+      formulas: true,
+      scripts: ["v5-thai-mobile"],
+    });
     expect(buildPdfOptions({ "no-text-layer": true, dpi: "150" })).toEqual({
       textLayer: "never",
       dpi: 150,

@@ -411,6 +411,12 @@ export type DocumentStageOptions = {
   orientation?: boolean;
 
   /**
+   * Straighten a page tilted by 1 to 45 degrees. It needs no model.
+   * @default true
+   */
+  deskew?: boolean;
+
+  /**
    * Turn upside-down text lines before they are read (about 1 MB).
    * @default true
    */

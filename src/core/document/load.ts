@@ -109,7 +109,8 @@ export async function loadDocument(
       });
     }
 
-    const stages = { layout, orientation, textlineOrientation, tables, formulas };
+    const deskew = document.deskew ?? true;
+    const stages = { layout, orientation, textlineOrientation, tables, formulas, deskew };
     return { pipeline: new DocumentPipeline(platform, stages), scripts, release };
   } catch (error) {
     await release();
