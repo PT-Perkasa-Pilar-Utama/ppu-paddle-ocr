@@ -69,4 +69,24 @@ describe("document command", () => {
     ]);
     expect(entries[2].pages[0].markdown).toContain("tested many times");
   }, 120_000);
+
+  test("writes Markdown, with a heading per file only when there are several", async () => {
+    const pdf = `${import.meta.dir}/fixtures/one-page.pdf`;
+    const bad = join(folder, "unreadable.png");
+    const output = join(folder, "out.md");
+    writeFileSync(bad, "not an image");
+    const flags = ["--no-formulas", "--no-tables", "--quiet", "-o", output];
+
+    expect(await main(["document", pdf, ...flags])).toBe(0);
+    expect(readFileSync(output, "utf-8")).toBe("Invoice 4471\n");
+
+    expect(await main(["document", pdf, bad, ...flags])).toBe(1);
+    const several = readFileSync(output, "utf-8");
+    expect(several).toStartWith(`==> ${pdf} <==\nInvoice 4471\n\n==> ${bad} <==\nERROR: `);
+  }, 120_000);
+
+  test("needs at least one file, and each one must exist", async () => {
+    expect(await main(["document"])).toBe(2);
+    expect(await main(["document", join(folder, "missing.pdf")])).toBe(1);
+  });
 });
