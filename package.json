@@ -64,6 +64,10 @@
       "types": "./mobile/index.d.ts",
       "default": "./mobile/index.js"
     },
+    "./pdf": {
+      "types": "./pdf/index.d.ts",
+      "default": "./pdf/index.js"
+    },
     "./coi-serviceworker.js": "./coi-serviceworker.js"
   },
   "scripts": {
@@ -85,6 +89,7 @@
     "prepare": "lefthook install --reset-hooks-path"
   },
   "devDependencies": {
+    "@embedpdf/pdfium": "^2.15.1",
     "@napi-rs/canvas": "^1.0.8",
     "@oxlint/plugins": "1.83.0",
     "@types/bun": "^1.4.2",
@@ -110,12 +115,16 @@
     "ppu-ocv": "^4.0.1"
   },
   "peerDependencies": {
+    "@embedpdf/pdfium": "^2.15.1",
     "@shopify/react-native-skia": ">=1.0.0",
     "onnxruntime-node": "^1.23.2",
     "onnxruntime-react-native": "^1.23.2",
     "onnxruntime-web": "^1.23.2"
   },
   "peerDependenciesMeta": {
+    "@embedpdf/pdfium": {
+      "optional": true
+    },
     "@shopify/react-native-skia": {
       "optional": true
     },

@@ -8,6 +8,7 @@
         "ppu-ocv": "^4.0.1",
       },
       "devDependencies": {
+        "@embedpdf/pdfium": "^2.15.1",
         "@napi-rs/canvas": "^1.0.8",
         "@oxlint/plugins": "1.83.0",
         "@types/bun": "^1.4.2",
@@ -25,12 +26,14 @@
         "uglify-js": "^3.19.3",
       },
       "peerDependencies": {
+        "@embedpdf/pdfium": "^2.15.1",
         "@shopify/react-native-skia": ">=1.0.0",
         "onnxruntime-node": "^1.23.2",
         "onnxruntime-react-native": "^1.23.2",
         "onnxruntime-web": "^1.23.2",
       },
       "optionalPeers": [
+        "@embedpdf/pdfium",
         "@shopify/react-native-skia",
         "onnxruntime-node",
         "onnxruntime-react-native",
@@ -42,6 +45,8 @@
     "adm-zip": "^0.6.1",
   },
   "packages": {
+    "@embedpdf/pdfium": ["@embedpdf/pdfium@2.15.1", "", {}, "sha512-qDH4gEkGSQT0iM+07Hpm3LyvoB7PEFbW3Qyk6+LPkEYLJYfHagkHM1OzYlDq2EDOhJRguykTkzdMOT3/w27x5Q=="],
+
     "@esbuild/aix-ppc64": ["@esbuild/aix-ppc64@0.28.1", "", { "os": "aix", "cpu": "ppc64" }, "sha512-Svl7tq8k/08+p6CXPpRjQ1fKX+1odH/BQbb48fV6fj3CWHhsoIOoY87w1oHXm0qEpkIK3ZfVgp0hed3XBXzXMQ=="],
 
     "@esbuild/android-arm": ["@esbuild/android-arm@0.28.1", "", { "os": "android", "cpu": "arm" }, "sha512-0k2F129Xdio1TdJfzJ8sy1Q47vUD2NnwdhiAf7drUN1EBTfPf4hsFCtmMgu/6m8JSzsBrlmVjudMBQqOfG8usQ=="],

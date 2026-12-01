@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 PT Perkasa Pilar Utama
+
+import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import { PaddleOcrService } from "../src/index.js";
+import { recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
+import type { PdfChar } from "../src/pdf/text-layer.js";
+import { trustedWords } from "../src/pdf/text-layer.js";
+import type { PdfImage } from "./pdf-fixture.js";
+import { buildPdf } from "./pdf-fixture.js";
+
+const text = (x: number, y: number, value: string): string =>
+  `BT /F1 16 Tf ${x} ${y} Td (${value}) Tj ET\n`;
+
+describe("PDF text layer", () => {
+  const chars = (value: string, change: Partial<PdfChar> = {}): PdfChar[] =>
+    [...value].map((character, i) => ({
+      code: character.codePointAt(0) ?? 0,
+      box: { x: i * 10, y: 0, width: 9, height: 12 },
+      visible: true,
+      angle: 0,
+      ...change,
+    }));
+
+  test("splits words at spaces and wide gaps", () => {
+    const far = chars("c", { box: { x: 80, y: 0, width: 9, height: 12 } });
+    const words = trustedWords([...chars("ab cd"), ...far]);
+    expect(words?.map((word) => word.text)).toEqual(["ab", "cd", "c"]);
+  });
+
+  test("leaves the page to OCR when the text is hidden, undecodable or turned", () => {
+    expect(trustedWords([])).toBeNull();
+    expect(trustedWords(chars("hidden", { visible: false }))).toBeNull();
+    expect(trustedWords([...chars("ok"), ...chars("x", { code: 0xe001 })])).toBeNull();
+    expect(trustedWords(chars("turned", { angle: Math.PI / 2 }))).toBeNull();
+    expect(trustedWords(chars("full", { angle: Math.PI * 2 }))).toHaveLength(1);
+  });
+});
+
+describe("recognizePdf", () => {
+  const service = new PaddleOcrService({
+    document: { enabled: true, tables: false, formulas: false },
+  });
+  let scan: PdfImage;
+
+  beforeAll(async () => {
+    const source = await loadImage(`${import.meta.dir}/fixtures/document-page.png`);
+    const canvas = createCanvas(source.width, source.height);
+    canvas.getContext("2d").drawImage(source, 0, 0);
+    const { width, height } = canvas;
+    scan = { jpeg: new Uint8Array(canvas.toBuffer("image/jpeg", 92)), width, height };
+    await service.initialize();
+  }, 120_000);
+
+  afterAll(async () => {
+    await service.destroy();
+  });
+
+  test("uses the text layer of a digital page and numbers the pages", async () => {
+    const pdf = buildPdf([
+      { content: text(72, 700, "Exact O0 l1 code: 8B-B8") },
+      { content: text(72, 700, "Second page") },
+    ]);
+    const pages = [];
+    for await (const page of recognizePdfStream(service, pdf)) pages.push(page);
+
+    expect(pages.map((page) => [page.pageNumber, page.source])).toEqual([
+      [1, "text-layer"],
+      [2, "text-layer"],
+    ]);
+    expect(pages[0]?.text).toBe("Exact O0 l1 code: 8B-B8");
+    expect(pages[1]?.text).toBe("Second page");
+    expect([pages[0]?.width, pages[0]?.height]).toEqual([1700, 2200]);
+  }, 60_000);
+
+  test("reads a scan whose only real text is a stamp", async () => {
+    const content = `q 560 0 0 792 26 0 cm /Im1 Do Q\n${text(400, 20, "STAMP-4471")}`;
+    const [page] = await recognizePdf(service, buildPdf([{ content, image: scan }]));
+
+    expect(page?.source).toBe("text-layer");
+    expect(page?.text).toContain("STAMP-4471");
+    expect(page?.text).toContain("Harbor crews record the water level");
+    expect(page?.text).toContain("Cedar rose the most");
+  }, 60_000);
+
+  test("ignores a hidden text layer and reads the scan", async () => {
+    const hidden = `BT 3 Tr /F1 16 Tf 72 640 Td (wrong hidden words) Tj ET\n`;
+    const content = `q 560 0 0 792 26 0 cm /Im1 Do Q\n${hidden}`;
+    const [page] = await recognizePdf(service, buildPdf([{ content, image: scan }]));
+
+    expect(page?.source).toBe("ocr");
+    expect(page?.text).not.toContain("wrong hidden words");
+    expect(page?.text).toContain("Harbor crews record the water level");
+  }, 60_000);
+
+  test.each([90, 180, 270])(
+    "keeps text that /Rotate %i makes upright",
+    async (rotate) => {
+      // Turned in the page's own space by as much as /Rotate turns it back.
+      const matrix = {
+        90: "0 1 -1 0 300 200",
+        180: "-1 0 0 -1 400 400",
+        270: "0 -1 1 0 300 600",
+      }[rotate];
+      const content = `BT /F1 20 Tf ${matrix} Tm (Upright after turning) Tj ET`;
+      const [page] = await recognizePdf(service, buildPdf([{ content, rotate }]));
+
+      expect(page?.source).toBe("text-layer");
+      expect(page?.text).toBe("Upright after turning");
+    },
+    60_000
+  );
+
+  test("can read every page with OCR", async () => {
+    const pdf = buildPdf([{ content: text(72, 700, "Printed words on a page") }]);
+    const [page] = await recognizePdf(service, pdf, { textLayer: "never", dpi: 150 });
+
+    expect(page?.source).toBe("ocr");
+    expect(page?.text).toContain("Printed words on a page");
+    expect(page?.width).toBe(1275);
+  }, 60_000);
+
+  test("rejects a file that is not a PDF and a bad dpi", async () => {
+    await expect(recognizePdf(service, new Uint8Array([1, 2, 3]))).rejects.toThrow(
+      "could not be opened"
+    );
+    await expect(recognizePdf(service, buildPdf([]), { dpi: 0 })).rejects.toThrow("dpi");
+  });
+});
