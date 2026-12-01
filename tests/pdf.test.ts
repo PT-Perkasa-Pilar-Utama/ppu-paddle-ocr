@@ -123,6 +123,29 @@ describe("recognizePdf", () => {
   ];
   const drawn = paragraph.map((value, i) => text(72, 700 - i * 30, value)).join("");
 
+  // A comma or a period is small and low, and quotes and hyphens are small and
+  // high. None of them starts a new line or a new word.
+  test("keeps punctuation with its words", async () => {
+    const lines = [
+      "Smith, J., and Lee, K. (2020). See www.a.example.org; it costs 3.50.",
+      'She said: "well-known, is it?" - and left... * 12,450.00 * e-mail',
+      "x_y = a.b, then; c: d, e. f g^ h~ i- j",
+    ];
+    const content = lines
+      .map((value, i) =>
+        text(
+          40,
+          700 - i * 40,
+          value.replace(/[()]/g, (c) => `\\${c}`)
+        )
+      )
+      .join("");
+    const [page] = await recognizePdf(service, buildPdf([{ content }]));
+
+    expect(page?.source).toBe("text-layer");
+    expect(page?.text.split("\n")).toEqual(lines);
+  }, 60_000);
+
   test("reads the page when its text decodes to something else", async () => {
     const [page] = await recognizePdf(service, buildPdf([{ content: drawn, wrongUnicode: true }]));
 
@@ -158,11 +181,11 @@ describe("recognizePdf", () => {
         180: "-1 0 0 -1 400 400",
         270: "0 -1 1 0 300 600",
       }[rotate];
-      const content = `BT /F1 20 Tf ${matrix} Tm (Upright after turning) Tj ET`;
+      const content = `BT /F1 20 Tf ${matrix} Tm (Upright, after turning. 12,450.00) Tj ET`;
       const [page] = await recognizePdf(service, buildPdf([{ content, rotate }]));
 
       expect(page?.source).toBe("text-layer");
-      expect(page?.text).toBe("Upright after turning");
+      expect(page?.text).toBe("Upright, after turning. 12,450.00");
     },
     60_000
   );
