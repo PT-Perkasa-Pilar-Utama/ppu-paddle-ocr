@@ -187,7 +187,10 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     const { recognition } = this.options;
     const { detector, recognitor } = this.requireReaders();
     const detected = await detector.run(canvas);
-    const boxes = detected.filter((box) => !known.some((item) => holdsCentre(box, item.box)));
+    // The detector can also find a part of a known word, such as the tail of a "p".
+    const boxes = detected.filter(
+      (box) => !known.some((item) => holdsCentre(box, item.box) || holdsCentre(item.box, box))
+    );
     const dictionary = recognition?.charactersDictionary;
     if (scripts.length === 0) {
       return recognitor.run(canvas, boxes, dictionary, "per-box", undefined, hooks);
