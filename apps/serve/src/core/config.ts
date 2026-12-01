@@ -51,6 +51,8 @@ const EnvSchema = v.object({
   MODEL_RECOGNITION: v.optional(v.string()),
   MODEL_DICT: v.optional(v.string()),
   UNWARPING_ENABLED: str("false"),
+  DOCUMENT_ENABLED: str("false"),
+  MAX_PDF_PAGES: int(8),
 
   // Inference backpressure / async tasks
   MAX_CONCURRENCY: v.optional(nonNegativeInt, 0),
@@ -116,6 +118,8 @@ function build(raw: NodeJS.ProcessEnv) {
     maxCropSourceSideLength: e.MAX_CROP_SOURCE_SIDE_LENGTH,
     model,
     unwarpingEnabled: toBoolean(e.UNWARPING_ENABLED),
+    documentEnabled: toBoolean(e.DOCUMENT_ENABLED),
+    maxPdfPages: e.MAX_PDF_PAGES,
 
     concurrency: e.MAX_CONCURRENCY > 0 ? e.MAX_CONCURRENCY : autoConcurrency,
     maxQueueDepth: e.MAX_QUEUE_DEPTH,

@@ -44,13 +44,14 @@ The library is a building block; this wraps it as a service you'd be comfortable
 | ------ | ------------------------- | ---------------------------------------------------------------- |
 | POST   | `/v1/ocr`                 | Sync OCR - `multipart/form-data` (`file`) or JSON `{ source }`   |
 | POST   | `/v1/detect`              | Detection only - boxes, no recognition (same input as `/v1/ocr`) |
+| POST   | `/v1/document`            | Image or PDF to Markdown and blocks (`DOCUMENT_ENABLED=true`)    |
 | POST   | `/v1/ocr/batch`           | Sync batch - JSON `{ sources: string[] }`                        |
 | POST   | `/v1/ocr/stream`          | SSE - one event per image as it finishes                         |
 | POST   | `/v1/ocr/async`           | Enqueue a batch -> `202 { taskId }`                              |
 | GET    | `/v1/tasks/:id`           | Task status                                                      |
 | GET    | `/v1/tasks/:id/result`    | Task result (409 until done)                                     |
 | DELETE | `/v1/tasks/:id`           | Cancel a task                                                    |
-| GET    | `/v1/models`              | Engines, strategies, defaults, unwarping state                   |
+| GET    | `/v1/models`              | Engines, strategies, defaults, state of optional stages          |
 | GET    | `/health` / `/ready`      | Liveness / readiness (200 once warmed)                           |
 | GET    | `/metrics`                | Prometheus                                                       |
 | GET    | `/docs` / `/openapi.json` | Scalar UI / spec                                                 |
@@ -75,6 +76,8 @@ The library is a building block; this wraps it as a service you'd be comfortable
 `unwarp` flattens a curled, folded, or tilted page before detection, and boxes stay in the coordinates of the image you sent. The model (about 30 MB) loads at startup only when the server runs with `UNWARPING_ENABLED=true`, and the stage then runs on every image by default. Send `unwarp: false` to skip it for one request. Send `unwarp: true` to a server started without `UNWARPING_ENABLED` and you get a `400` that names the setting. `/v1/detect`, `/v1/ocr/batch`, `/v1/ocr/stream`, and `/v1/ocr/async` take the field too, and multipart uploads take it as a form field. `GET /v1/models` reports `unwarping.enabled`. The stage adds about 300 ms per image on CPU and skips itself when the page is already flat.
 
 `source` must be a `data:` URI or an `https` URL whose host is in `SOURCE_URL_ALLOWLIST` (empty = https disabled). **Local filesystem paths are rejected**, and URL fetches refuse redirects - so the API never reads arbitrary host files or gets steered off-allowlist. Uploads are sniffed by magic bytes; non-images get a `400`, not a `500`. An allowlisted host that cannot be reached (DNS, TLS, refused, or a redirect) is a `502` naming the host.
+
+`POST /v1/document` takes an image or a PDF, as a `file` upload or JSON `{ source }`, and returns `{ pages }` with each page's `markdown`, `text`, `blocks`, and `rotation`. The options are `engine`, `orientation`, `textlineOrientation`, `tables`, `formulas`, `includeFurniture`, `unwarp`, and `password`. Start the server with `DOCUMENT_ENABLED=true` to load the models (about 263 MB, downloaded on the first start because the Docker images do not include them); without it, the route answers `400`. A PDF that is damaged, locked, or longer than `MAX_PDF_PAGES` (default 8) also gets a `400`. A page takes about 3 seconds on a laptop CPU, so raise `REQUEST_TIMEOUT_SECONDS` together with `MAX_PDF_PAGES`.
 
 `POST /v1/detect` takes the same input (`file` or `{ source, engine?, unwarp? }`; `strategy`/`flatten` don't apply) and returns `{ boxes: [{ x, y, width, height }] }` - detection inference only, no recognition. `metadata` carries `speed`, `count`, and `engine`.
 
