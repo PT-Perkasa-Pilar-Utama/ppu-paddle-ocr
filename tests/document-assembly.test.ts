@@ -6,6 +6,8 @@ import { describe, expect, test } from "bun:test";
 import type { InferenceSession } from "onnxruntime-common";
 
 import { assembleBlocks, fillCells } from "../src/core/document/assemble.js";
+import { takeFloatOutput } from "../src/core/document/image-tensor.js";
+import { loadDocument } from "../src/core/document/load.js";
 import { blocksToMarkdown, tableHtml } from "../src/core/document/markdown.js";
 import type { DocumentItem } from "../src/core/document/types.js";
 import { FormulaService } from "../src/core/formula/formula.service.js";
@@ -126,6 +128,12 @@ describe("table structure", () => {
     expect(cells[0]?.box.height).toBeCloseTo(20);
   });
 
+  test("rejects a model with another vocabulary", () => {
+    const corners = { data: new Float32Array(8), dims: [1, 1, 8] };
+    const scores = { data: new Float32Array(30), dims: [1, 1, 30] };
+    expect(() => decodeTableStructure(corners, scores, 100)).toThrow("and [1, steps, 50]");
+  });
+
   test("puts text in the cell that holds it, else the nearest, and escapes HTML", () => {
     const slot = { rowSpan: 1, columnSpan: 1, header: false, row: 0 };
     const cells = fillCells(
@@ -170,6 +178,20 @@ describe("block assembly", () => {
     expect(blocks).toMatchObject([{ type: "text", label: "table", text: "cell" }]);
   });
 
+  test("keeps the text inside a figure, and a figure without text", () => {
+    const blocks = assembleBlocks(
+      [region("chart", box(0, 0, 100, 50)), region("image", box(0, 60, 100, 50))],
+      [item("Sales", box(5, 5, 40, 10))],
+      none
+    );
+
+    expect(blocks.map((b) => [b.type, b.label, b.text])).toEqual([
+      ["figure", "chart", "Sales"],
+      ["figure", "image", ""],
+    ]);
+    expect(blocksToMarkdown(blocks)).toBe("Sales");
+  });
+
   test("writes headings, wrapped words, inline formulas and display formulas", () => {
     const display = region("display_formula", box(0, 200, 100, 20));
     const blocks = assembleBlocks(
@@ -193,6 +215,32 @@ describe("block assembly", () => {
     expect(blocksToMarkdown(blocks)).toBe(body);
     expect(blocksToMarkdown(blocks, true)).toBe(`Page header\n\n${body}`);
   });
+});
+
+test("a model without the expected output is an error", () => {
+  expect(() => takeFloatOutput({}, "scores", "Table")).toThrow(
+    'Table model output "scores" is missing'
+  );
+});
+
+test("a model that fails to load releases the ones before it", async () => {
+  let created = 0;
+  let released = 0;
+  const createSession = async (): Promise<InferenceSession> => {
+    if (created === 2) throw new Error("bad model");
+    created++;
+    // SAFETY: loadDocument only stores a session and releases it on failure.
+    return { release: async () => void released++ } as unknown as InferenceSession;
+  };
+  const loading = loadDocument(
+    new NodePlatformProvider(),
+    { document: { enabled: true } },
+    async () => new ArrayBuffer(0),
+    createSession
+  );
+
+  await expect(loading).rejects.toThrow("bad model");
+  expect([created, released]).toEqual([2, 2]);
 });
 
 test("a formula that never ends counts as unread", async () => {
@@ -235,4 +283,13 @@ test("the formula tokenizer decodes byte-level tokens and skips special ones", (
   expect(tokenizer.boundary).toBe(2);
   expect(tokenizer.decode([0, 5, 6, 7])).toBe("\\frac {\u00E9");
   expect(() => tokenizer.decode([99])).toThrow("no token 99");
+});
+
+test("a tokenizer of another kind is an error", () => {
+  const parse = (vocab: Record<string, number>): ReturnType<typeof parseFormulaTokenizer> =>
+    parseFormulaTokenizer(new TextEncoder().encode(JSON.stringify({ model: { vocab } })).buffer);
+
+  expect(() => parse({ x: 1 })).toThrow('no "</s>" token');
+  // A plain space never appears in byte-level BPE, which writes it as U+0120.
+  expect(() => parse({ "</s>": 2, "a b": 3 }).decode([3])).toThrow("not byte-level BPE");
 });

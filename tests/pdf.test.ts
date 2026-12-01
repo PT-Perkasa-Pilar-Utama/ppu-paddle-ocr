@@ -5,7 +5,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { PaddleOcrService } from "../src/index.js";
-import { recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
+import { countPdfPages, recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
 import type { PdfChar } from "../src/pdf/text-layer.js";
 import { trustedWords } from "../src/pdf/text-layer.js";
 import type { PdfImage } from "./pdf-fixture.js";
@@ -38,6 +38,26 @@ describe("PDF text layer", () => {
     expect(trustedWords(chars("full", { angle: Math.PI * 2 }))).toHaveLength(1);
   });
 });
+
+test("countPdfPages counts pages and rejects a damaged file", async () => {
+  const page = { content: text(72, 700, "Page") };
+  expect(await countPdfPages(buildPdf([page, page, page]))).toBe(3);
+  await expect(countPdfPages(new Uint8Array([1, 2, 3]))).rejects.toThrow("could not be opened");
+});
+
+test("a failed pdfium download is reported, and the next call tries again", async () => {
+  const child = Bun.spawn([process.execPath, `${import.meta.dir}/pdfium-loading.ts`], {
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const result = JSON.parse(await new Response(child.stdout).text());
+
+  expect(result.firstError).toContain("HTTP 503");
+  expect([result.second, result.third]).toEqual([1, 1]);
+  // One failed request and one good one; the third call reuses the module.
+  expect(result.requests).toBe(2);
+  expect(await child.exited).toBe(0);
+}, 30_000);
 
 describe("recognizePdf", () => {
   const service = new PaddleOcrService({
