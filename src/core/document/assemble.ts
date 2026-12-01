@@ -7,9 +7,10 @@ import type { RecognitionResult } from "../base-recognition.service.js";
 import { groupResultsByLine } from "../recognition/line-grouping.js";
 import type { TableCellSlot, TableStructure } from "../table/structure.js";
 import { codeText } from "./code.js";
-import { shareInside, unionBox } from "./geometry.js";
+import { intersectionOverUnion, shareInside, unionBox } from "./geometry.js";
 import { withHeadingLevels } from "./headings.js";
 import { tableHtml } from "./markdown.js";
+import { toPhrases } from "./phrases.js";
 import { plainFormula } from "./plain-formula.js";
 import type { DocumentBlock, DocumentItem, TableCell } from "./types.js";
 
@@ -54,27 +55,31 @@ function cellText(items: readonly DocumentItem[]): string {
   return linesText(toLines(shown));
 }
 
-/** Put each item in the cell that holds most of it, or else in the nearest cell. */
+/**
+ * Put each phrase in the cell with the highest intersection over union, as
+ * PaddleX does, or else in the nearest cell. The share of a phrase inside a
+ * cell would favour a cell whose box is too large.
+ */
 export function fillCells(
   slots: readonly TableCellSlot[],
   items: readonly DocumentItem[]
 ): TableCell[] {
   const contents = new Map<TableCellSlot, DocumentItem[]>(slots.map((slot) => [slot, []]));
-  for (const item of items) {
+  for (const phrase of toPhrases(items)) {
     let best: TableCellSlot | undefined;
-    let bestShare = 0;
+    let bestOverlap = 0;
     for (const slot of slots) {
-      const share = shareInside(item.box, slot.box);
-      if (share > bestShare) [best, bestShare] = [slot, share];
+      const overlap = intersectionOverUnion(phrase.box, slot.box);
+      if (overlap > bestOverlap) [best, bestOverlap] = [slot, overlap];
     }
     if (!best) {
       let nearest = Number.POSITIVE_INFINITY;
       for (const slot of slots) {
-        const distance = centreDistance(item.box, slot.box);
+        const distance = centreDistance(phrase.box, slot.box);
         if (distance < nearest) [best, nearest] = [slot, distance];
       }
     }
-    if (best) contents.get(best)?.push(item);
+    if (best) contents.get(best)?.push(...phrase.items);
   }
   return slots.map((slot) => ({ ...slot, text: cellText(contents.get(slot) ?? []) }));
 }
