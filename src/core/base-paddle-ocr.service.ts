@@ -15,7 +15,7 @@ import { deepMerge } from "../utils.js";
 import { BaseDetectionService } from "./base-detection.service.js";
 import type { BaseRecognitionService, RecognitionResult } from "./base-recognition.service.js";
 import type { BatchItemResult } from "./batch.js";
-import { createAsyncQueue, resolveConcurrency, runPool } from "./batch.js";
+import { collectBatch, streamBatch } from "./batch.js";
 import { cropDetectedBoxes } from "./detection/crop-boxes.js";
 import { loadCustomDictionary } from "./recognition/custom-dictionary.js";
 import { flattenResults, groupResultsByLine } from "./recognition/line-grouping.js";
@@ -210,7 +210,7 @@ export abstract class BasePaddleOcrService {
    * page is redrawn from a copy no larger than recognition's crop-source cap,
    * so no pixel is computed that recognition would scale away.
    */
-  private async runUnwarping(
+  protected async runUnwarping(
     canvas: CoreCanvas,
     perCall: boolean | undefined
   ): Promise<UnwarpResult | null> {
@@ -409,32 +409,8 @@ export abstract class BasePaddleOcrService {
     images: Iterable<BatchRecognizeInput> | AsyncIterable<BatchRecognizeInput>,
     options?: BatchRecognizeOptions
   ): Promise<AnyOcrResult[] | BatchItemResult<AnyOcrResult>[]> {
-    const settle = options?.settle ?? false;
-    const collected: BatchItemResult<AnyOcrResult>[] = [];
-
-    await runPool<BatchRecognizeInput, AnyOcrResult>(
-      images,
-      {
-        concurrency: resolveConcurrency(
-          options?.concurrency,
-          this.options.session?.executionProviders
-        ),
-        settle,
-        signal: options?.signal,
-        onProgress: options?.onProgress,
-        total: Array.isArray(images) ? images.length : undefined,
-      },
-      (image) => this.recognize(image, options),
-      (result) => {
-        collected[result.index] = result;
-      }
-    );
-
-    if (settle) return collected;
-    // SAFETY: unreachable. Without `settle`, runPool rethrows the first
-    // rejection, so a rejected entry cannot reach this map.
-    return collected.map((item) =>
-      item.status === "fulfilled" ? item.value : (undefined as never)
+    return collectBatch(images, options, this.options.session?.executionProviders, (image) =>
+      this.recognize(image, options)
     );
   }
 
@@ -450,32 +426,8 @@ export abstract class BasePaddleOcrService {
     images: Iterable<BatchRecognizeInput> | AsyncIterable<BatchRecognizeInput>,
     options?: BatchRecognizeOptions
   ): AsyncGenerator<BatchItemResult<AnyOcrResult>> {
-    const queue = createAsyncQueue<BatchItemResult<AnyOcrResult>>();
-
-    const pump = (async () => {
-      try {
-        await runPool<BatchRecognizeInput, AnyOcrResult>(
-          images,
-          {
-            concurrency: resolveConcurrency(
-              options?.concurrency,
-              this.options.session?.executionProviders
-            ),
-            settle: options?.settle ?? false,
-            signal: options?.signal,
-            onProgress: options?.onProgress,
-            total: Array.isArray(images) ? images.length : undefined,
-          },
-          (image) => this.recognize(image, options),
-          (result) => queue.push(result)
-        );
-        queue.close();
-      } catch (error) {
-        queue.fail(error);
-      }
-    })();
-
-    yield* queue.drain();
-    await pump;
+    yield* streamBatch(images, options, this.options.session?.executionProviders, (image) =>
+      this.recognize(image, options)
+    );
   }
 }

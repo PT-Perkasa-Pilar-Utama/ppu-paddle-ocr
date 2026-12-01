@@ -4,6 +4,7 @@
 import type {
   DebuggingOptions,
   DetectionOptions,
+  DocumentOptions,
   PaddleOptions,
   ProcessingEngine,
   ProcessingOptions,
@@ -74,6 +75,16 @@ export const DEFAULT_UNWARPING_OPTIONS: UnwarpingOptions = {
   enabled: false,
 };
 
+/** Default document pipeline options - off; every stage is on once enabled. */
+export const DEFAULT_DOCUMENT_OPTIONS: DocumentOptions = {
+  enabled: false,
+  orientation: true,
+  textlineOrientation: true,
+  tables: true,
+  formulas: true,
+  scripts: [],
+};
+
 /** Default combined options used when no custom config is provided. */
 export const DEFAULT_PADDLE_OPTIONS: PaddleOptions = {
   model: {},
@@ -83,4 +94,5 @@ export const DEFAULT_PADDLE_OPTIONS: PaddleOptions = {
   session: DEFAULT_SESSION_OPTIONS,
   processing: DEFAULT_PROCESSING_OPTIONS,
   unwarping: DEFAULT_UNWARPING_OPTIONS,
+  document: DEFAULT_DOCUMENT_OPTIONS,
 };

@@ -34,9 +34,16 @@ export {
   DEFAULT_MODEL,
   DEFAULT_MODEL_URLS,
   DICT_BASE_URL,
+  DOCUMENT_MODEL_URLS,
+  FORMULA_MODEL,
+  LAYOUT_MODEL_URL,
   MODEL_BASE_URL,
   MODEL_PRESETS,
+  PAGE_ORIENTATION_MODEL_URL,
+  TABLE_MODEL_URL,
+  TEXTLINE_ORIENTATION_MODEL_URL,
   UNWARPING_MODEL_URL,
+  type FormulaModelUrls,
   type ModelPreset,
   type ModelUrls,
   V3_JAPANESE_MOBILE_MODEL,
@@ -67,16 +74,21 @@ export {
 export { PaddleOcrService } from "./paddle-ocr.service.web.js";
 
 export type {
+  BatchControlOptions,
+  BatchRecognizeDocumentOptions,
   BatchRecognizeOptions,
   Box,
   DebuggingOptions,
   DetectionOptions,
   DetectOptions,
+  DocumentOptions,
+  DocumentStageOptions,
   ModelPathOptions,
   PaddleOptions,
   ProcessingEngine,
   ProcessingOptions,
   RecognitionOptions,
+  RecognizeDocumentOptions,
   UnwarpingOptions,
 } from "../interface.js";
 
@@ -86,6 +98,20 @@ export { DetectionService } from "./detection.service.web.js";
 export type { RecognitionResult } from "../core/base-recognition.service.js";
 export { RecognitionService } from "./recognition.service.web.js";
 
+export type { DocumentPage } from "../core/document/base-document-ocr.service.js";
+export type {
+  DocumentBlock,
+  DocumentItem,
+  DocumentResult,
+  FigureBlock,
+  FormulaBlock,
+  TableBlock,
+  TableCell,
+  TextBlock,
+} from "../core/document/types.js";
+export type { LayoutLabel } from "../core/layout/layout.service.js";
+export type { QuarterTurn } from "../core/orientation/rotate.js";
+
 export type { UnwarpSkipReason } from "../core/unwarping/grid.js";
 export type { UnwarpMapping, UnwarpResult } from "../core/unwarping/unwarping.service.js";
 
@@ -94,6 +120,7 @@ export { getDefaultWebExecutionProviders, isWebGpuAvailable, isWebWorker } from 
 export {
   DEFAULT_DEBUGGING_OPTIONS,
   DEFAULT_DETECTION_OPTIONS,
+  DEFAULT_DOCUMENT_OPTIONS,
   DEFAULT_PADDLE_OPTIONS,
   DEFAULT_PROCESSING_ENGINE,
   DEFAULT_PROCESSING_OPTIONS,
@@ -107,8 +134,14 @@ import type {
   FlattenedPaddleOcrResult,
   PaddleOcrResult,
 } from "../core/base-paddle-ocr.service.js";
+import type { DocumentResult } from "../core/document/types.js";
 import { runOneShot, splitOptions } from "../core/one-shot.js";
-import type { DetectOptions, PaddleOptions, RecognizeOptions } from "../interface.js";
+import type {
+  DetectOptions,
+  PaddleOptions,
+  RecognizeDocumentOptions,
+  RecognizeOptions,
+} from "../interface.js";
 import { PaddleOcrService } from "./paddle-ocr.service.web.js";
 
 /** Recognize one image without managing a service lifecycle. */
@@ -143,5 +176,21 @@ export function detect(
   return runOneShot(
     () => new PaddleOcrService(paddle),
     (service) => service.detect(image, perCall)
+  );
+}
+
+/**
+ * Read one whole page as blocks and Markdown without managing a service
+ * lifecycle. Turns the document pipeline on; `document` can still turn off
+ * single stages.
+ */
+export function ocrDocument(
+  image: ArrayBuffer | CanvasLike,
+  options?: PaddleOptions & RecognizeDocumentOptions
+): Promise<DocumentResult> {
+  const { paddle, perCall } = splitOptions<RecognizeDocumentOptions>(options);
+  return runOneShot(
+    () => new PaddleOcrService({ ...paddle, document: { ...paddle.document, enabled: true } }),
+    (service) => service.recognizeDocument(image, perCall)
   );
 }

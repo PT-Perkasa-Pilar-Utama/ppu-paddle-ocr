@@ -7,7 +7,7 @@ import type { CanvasOps, CoreCanvas, PlatformProvider } from "../platform.js";
 import { decodeResults } from "./ctc.js";
 import { MIN_CROP_WIDTH } from "./ctc.js";
 import { preprocessImage } from "./image-tensor.js";
-import { recognizeCropsBatched } from "./batched.js";
+import { recognizeBestCrops, recognizeCropsBatched } from "./batched.js";
 import {
   groupBoxesIntoLines,
   mergeLineCrop,
@@ -23,6 +23,11 @@ export type RecognitionContext = {
   debugging: DebuggingOptions;
   engine: "opencv" | "canvas-native";
   runInference: (inputTensor: Tensor) => Promise<Tensor>;
+  /**
+   * Offers a second version of some crops, null for the rest, aligned with
+   * `crops`. Applies to the per-box strategy.
+   */
+  alternateCrops?: (crops: readonly CoreCanvas[]) => Promise<(CoreCanvas | null)[]>;
 };
 
 /**
@@ -123,7 +128,7 @@ export async function runPerBoxStrategy(
     const crops = validBoxes.map(({ box }) =>
       rotateTallCropIfNeeded(cropRegion(sourceCanvas, box, ctx.platform.canvas), ctx)
     );
-    const recognized = await recognizeCropsBatched(crops, ctx, charactersDictionary);
+    const recognized = await recognizeBestCrops(crops, ctx, charactersDictionary);
     const results = validBoxes.map(({ box }, i) => ({
       text: recognized[i]?.text ?? "",
       box,

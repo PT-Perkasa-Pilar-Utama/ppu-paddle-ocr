@@ -13,7 +13,7 @@ import type {
 } from "../interface.js";
 import { calculateResizeDimensions } from "./detection/box-geometry.js";
 import type { CoreCanvas, PlatformProvider } from "./platform.js";
-import { recognizeCropsBatched, supportsDynamicBatch } from "./recognition/batched.js";
+import { recognizeBestCrops, supportsDynamicBatch } from "./recognition/batched.js";
 import type { RecognitionContext } from "./recognition/strategies.js";
 import {
   cropRegion,
@@ -27,6 +27,7 @@ const DISABLED_CONFIDENCE_THRESHOLD = 0;
 const MAXIMUM_CONFIDENCE = 1;
 const SEQUENTIAL_BATCH_SIZE = 1;
 const SYMBOL_CONFIDENCE_OFFSET = 0.3;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
 /**
  * A single recognized text item with its bounding box and confidence.
@@ -42,6 +43,31 @@ export type RecognitionResult = {
   /** Recognition confidence score (0-1). */
   confidence: number;
 };
+
+/** Steps a caller adds to recognition. */
+export type RecognitionHooks = Pick<RecognitionContext, "alternateCrops">;
+
+/**
+ * Drop noise read as text (hatch patterns, logos, barcodes), the way upstream
+ * PaddleOCR's drop_score does. A threshold of 0 keeps everything.
+ *
+ * Noise reads at 0.2-0.45 confidence; real text measures >= 0.65 on our
+ * regression set. Symbol-only items (no letter or digit) carry no language
+ * evidence - ruled separator lines read as "+-" at ~0.69 - so they must clear
+ * a higher bar.
+ */
+export function dropNoise(
+  results: RecognitionResult[],
+  minimumConfidence: number
+): RecognitionResult[] {
+  if (minimumConfidence <= DISABLED_CONFIDENCE_THRESHOLD) return results;
+  return results.filter((r) => {
+    const bar = LETTER_OR_DIGIT.test(r.text)
+      ? minimumConfidence
+      : Math.min(MAXIMUM_CONFIDENCE, minimumConfidence + SYMBOL_CONFIDENCE_OFFSET);
+    return r.confidence >= bar;
+  });
+}
 
 /**
  * Service for detecting and recognizing text in images
@@ -101,7 +127,8 @@ export class BaseRecognitionService {
     detection: Box[],
     charactersDictionary?: string[],
     strategy: RecognitionStrategy = "per-line",
-    perCallOptions?: RecognizeOptions
+    perCallOptions?: RecognizeOptions,
+    hooks: RecognitionHooks = {}
   ): Promise<RecognitionResult[]> {
     this.log("Starting text recognition process");
 
@@ -136,7 +163,7 @@ export class BaseRecognitionService {
           ? validBoxes
           : validBoxes.map((v) => ({ ...v, box: scaleBox(v.box, cropRatio) }));
 
-      const ctx = this.buildContext(perCallOptions);
+      const ctx = { ...this.buildContext(perCallOptions), ...hooks };
 
       let results: RecognitionResult[];
       switch (strategy) {
@@ -162,25 +189,12 @@ export class BaseRecognitionService {
         results = results.map((r) => ({ ...r, box: scaleBox(r.box, 1 / cropRatio) }));
       }
 
-      // Drop hallucinated noise regions (hatch patterns, logos, barcodes read
-      // as text at 0.2-0.45 confidence) the way upstream PaddleOCR's
-      // drop_score does; real text measures >= 0.65 on our regression set.
-      // Symbol-only items (no letter or digit) carry no language evidence -
-      // ruled separator lines read as "+-" at ~0.69 - so they must clear a
-      // higher bar.
       const minimumConfidence =
         perCallOptions?.minimumConfidence ??
         this.options.minimumConfidence ??
         DEFAULT_RECOGNITION_OPTIONS.minimumConfidence ??
         DISABLED_CONFIDENCE_THRESHOLD;
-      return minimumConfidence > DISABLED_CONFIDENCE_THRESHOLD
-        ? results.filter((r) => {
-            const bar = /[\p{L}\p{N}]/u.test(r.text)
-              ? minimumConfidence
-              : Math.min(MAXIMUM_CONFIDENCE, minimumConfidence + SYMBOL_CONFIDENCE_OFFSET);
-            return r.confidence >= bar;
-          })
-        : results;
+      return dropNoise(results, minimumConfidence);
     } catch (error) {
       console.error(
         "Error during text recognition:",
@@ -281,7 +295,7 @@ export class BaseRecognitionService {
         cropRegion(sourceCanvas, box, this.platform.canvas),
         ctx
       );
-      const [recognized] = await recognizeCropsBatched([cropCanvas], ctx, charactersDictionary);
+      const [recognized] = await recognizeBestCrops([cropCanvas], ctx, charactersDictionary);
       const recognizedText = recognized?.text ?? "";
       const confidence = recognized?.confidence ?? 0;
 

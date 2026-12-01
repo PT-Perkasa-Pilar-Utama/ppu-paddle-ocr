@@ -2,6 +2,7 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import type { InferenceSession } from "onnxruntime-common";
+import type { ModelPreset } from "./model-catalogue.js";
 
 /**
  * The image processing engine to use for preprocessing.
@@ -62,6 +63,30 @@ export type ModelPathOptions = {
    * converts it.
    */
   unwarping?: ArrayBuffer | string;
+
+  /** Layout model: PP-DocLayoutV3 (default) or V2. Document pipeline only, as are all below. */
+  layout?: ArrayBuffer | string;
+
+  /** Page orientation model (PP-LCNet doc_ori). */
+  orientation?: ArrayBuffer | string;
+
+  /** Text line orientation model (PP-LCNet textline_ori). */
+  textlineOrientation?: ArrayBuffer | string;
+
+  /** Table structure model (SLANet or SLANet_plus, 488 px input). */
+  table?: ArrayBuffer | string;
+
+  /**
+   * Formula image encoder. The three formula files belong to one model, so
+   * replace them together.
+   */
+  formulaEncoder?: ArrayBuffer | string;
+
+  /** Formula decoder without past key values. */
+  formulaDecoder?: ArrayBuffer | string;
+
+  /** The formula model's Hugging Face `tokenizer.json` (byte-level BPE). */
+  formulaTokenizer?: ArrayBuffer | string;
 };
 
 /**
@@ -335,12 +360,9 @@ export type DetectOptions = DetectionOptions & {
 };
 
 /**
- * Options for `batchRecognize()` / `batchRecognizeStream()`.
- *
- * Extends {@link RecognizeOptions} (applied to every image) with controls for
- * concurrency, error handling, progress, and cancellation.
+ * Batch controls: concurrency, error handling, progress, and cancellation.
  */
-export type BatchRecognizeOptions = RecognizeOptions & {
+export type BatchControlOptions = {
   /**
    * Maximum number of images processed concurrently.
    *
@@ -373,6 +395,84 @@ export type BatchRecognizeOptions = RecognizeOptions & {
    */
   onProgress?: (done: number, total: number | undefined) => void;
 };
+
+/**
+ * Options for `batchRecognize()` / `batchRecognizeStream()`: the
+ * {@link RecognizeOptions} applied to every image, and the batch controls.
+ */
+export type BatchRecognizeOptions = RecognizeOptions & BatchControlOptions;
+
+/** Stages of the document pipeline that can be turned off. Layout always runs. */
+export type DocumentStageOptions = {
+  /**
+   * Turn a sideways or upside-down page upright (about 7 MB).
+   * @default true
+   */
+  orientation?: boolean;
+
+  /**
+   * Turn upside-down text lines before they are read (about 1 MB).
+   * @default true
+   */
+  textlineOrientation?: boolean;
+
+  /**
+   * Read the rows, columns and merged cells of tables (about 8 MB). When off,
+   * a table is returned as text.
+   * @default true
+   */
+  tables?: boolean;
+
+  /**
+   * Read formulas as LaTeX (about 118 MB). When off, formulas go through text
+   * recognition.
+   * @default true
+   */
+  formulas?: boolean;
+};
+
+/**
+ * Controls the document pipeline behind `recognizeDocument()`, which returns
+ * layout blocks and Markdown. It does not change `recognize()` or `detect()`.
+ */
+export type DocumentOptions = DocumentStageOptions & {
+  /**
+   * Load the document models during `initialize()`: about 263 MB with every
+   * stage on, of which layout is 130 MB.
+   * @default false
+   */
+  enabled?: boolean;
+
+  /**
+   * Presets whose recognizers read uncertain text again, for pages that mix
+   * scripts, such as `["v5-thai-mobile"]`. The most confident reading wins.
+   * Each preset loads one more recognition model.
+   * @default []
+   */
+  scripts?: ModelPreset[];
+};
+
+/**
+ * Options for `recognizeDocument()`. A stage set here overrides the
+ * constructor for this call; `true` needs a stage the constructor loaded.
+ */
+export type RecognizeDocumentOptions = DocumentStageOptions & {
+  /**
+   * Keep page headers, footers and page numbers in `markdown`. They are always
+   * in `blocks` and `text`.
+   * @default false
+   */
+  includeFurniture?: boolean;
+
+  /**
+   * Flatten the page for this call, overriding `unwarping.enabled`. `true`
+   * requires a service constructed with `unwarping: { enabled: true }`.
+   */
+  unwarp?: boolean;
+};
+
+/** Options for `batchRecognizeDocument()` / `batchRecognizeDocumentStream()`. */
+export type BatchRecognizeDocumentOptions = RecognizeDocumentOptions & BatchControlOptions;
 
 /**
  * Controls the image processing backend.
@@ -448,6 +548,11 @@ export type PaddleOptions = {
    * Controls the document unwarping stage.
    */
   unwarping?: UnwarpingOptions;
+
+  /**
+   * Controls the document pipeline behind `recognizeDocument()`.
+   */
+  document?: DocumentOptions;
 };
 
 /**

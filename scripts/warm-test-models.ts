@@ -10,15 +10,19 @@
  * downloads into fast disk hits.
  *
  * Downloads the default (PP-OCRv6 small) plus the PP-OCRv5 English models the
- * dictionary tests use.
+ * dictionary tests use, the document pipeline models (about 263 MB), and the
+ * PP-OCRv5 Thai model its script test uses. Only the document tests need the
+ * last two, so tests/preload-warm-cache.ts leaves them out.
  */
 
-import { PaddleOcrService, V5_EN_MOBILE_MODEL } from "../src/index.js";
+import { PaddleOcrService, V5_EN_MOBILE_MODEL, V5_THAI_MOBILE_MODEL } from "../src/index.js";
 
-await PaddleOcrService.downloadModels({ unwarping: true });
+await PaddleOcrService.downloadModels({ unwarping: true, document: true });
 
-const v5 = new PaddleOcrService({ model: V5_EN_MOBILE_MODEL });
-await v5.initialize();
-await v5.destroy();
+for (const model of [V5_EN_MOBILE_MODEL, V5_THAI_MOBILE_MODEL]) {
+  const v5 = new PaddleOcrService({ model });
+  await v5.initialize();
+  await v5.destroy();
+}
 
 console.log("Model cache warmed (PP-OCRv6 small + PP-OCRv5 EN).");

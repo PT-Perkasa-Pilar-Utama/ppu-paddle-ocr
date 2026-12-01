@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 PT Perkasa Pilar Utama
+
+import type { Box } from "../../interface.js";
+import type { RecognitionResult } from "../base-recognition.service.js";
+import type { LayoutLabel } from "../layout/layout.service.js";
+import type { QuarterTurn } from "../orientation/rotate.js";
+import type { TableCellSlot } from "../table/structure.js";
+
+/** One piece of a line: recognized text, or a formula whose `text` is LaTeX. */
+export type DocumentItem = RecognitionResult & { kind: "text" | "formula" };
+
+/** One table cell with its text. */
+export type TableCell = TableCellSlot & {
+  /** The cell's text, lines separated by newlines. */
+  text: string;
+};
+
+type BlockBase = {
+  /** The layout model's label, or "unassigned" for text outside every region. */
+  label: LayoutLabel | "unassigned";
+  /** Position in the coordinates of the image you passed in. */
+  box: Box;
+  /** Plain text of the block; LaTeX for a formula. */
+  text: string;
+};
+
+/** Text: a heading, a paragraph, a caption, a page header, and so on. */
+export type TextBlock = BlockBase & {
+  type: "text";
+  /** Items by line, in reading order. */
+  lines: DocumentItem[][];
+};
+
+/** A table whose structure was read. */
+export type TableBlock = BlockBase & {
+  type: "table";
+  cells: TableCell[];
+  /** The table as HTML, with `rowspan` and `colspan`. */
+  html: string;
+  /** Mean score of the structure the model read (0-1). */
+  confidence: number;
+};
+
+/** A formula on its own line. */
+export type FormulaBlock = BlockBase & {
+  type: "formula";
+  latex: string;
+  /** Mean token probability (0-1). */
+  confidence: number;
+};
+
+/** A picture, chart or seal, with any text found inside it. */
+export type FigureBlock = BlockBase & {
+  type: "figure";
+  lines: DocumentItem[][];
+};
+
+/** One block of a page. Check `type` to see which fields it has. */
+export type DocumentBlock = TextBlock | TableBlock | FormulaBlock | FigureBlock;
+
+/** A page read by the full document pipeline. */
+export type DocumentResult = {
+  /** The page as Markdown; tables are HTML and formulas are LaTeX. */
+  markdown: string;
+  /** Plain text of every block, page headers and footers included. */
+  text: string;
+  /** Every block, in reading order. */
+  blocks: DocumentBlock[];
+  /** Degrees counter-clockwise the page was turned to make it upright. */
+  rotation: QuarterTurn;
+};

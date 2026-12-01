@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 PT Perkasa Pilar Utama
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import type { CoreCanvas } from "../src/core/platform.js";
+import { boxBeforeTurn, rotateCanvas } from "../src/core/orientation/rotate.js";
+import { ocrDocument, PaddleOcrService } from "../src/index.js";
+import { NodePlatformProvider } from "../src/processor/platform.node.js";
+import { loadReceiptFixture } from "./unwarping-fixture.js";
+
+const fixture = (name: string): Promise<ArrayBuffer> =>
+  Bun.file(`${import.meta.dir}/fixtures/${name}`).arrayBuffer();
+
+const platformCanvas = (image: ArrayBuffer): Promise<CoreCanvas> =>
+  new NodePlatformProvider().canvas.prepareCanvas(image);
+
+const TABLE_HTML =
+  '<table><tr><td rowspan="2">Harbor</td><td colspan="2">Mean level</td></tr>' +
+  "<tr><td>2020</td><td>2025</td></tr><tr><td>Alder</td><td>412</td><td>418</td></tr>" +
+  "<tr><td>Birch</td><td>395</td><td>401</td></tr>" +
+  "<tr><td>Cedar</td><td>377</td><td>389</td></tr></table>";
+
+describe("document pipeline", () => {
+  const platform = new NodePlatformProvider();
+  const service = new PaddleOcrService({
+    document: { enabled: true, scripts: ["v5-thai-mobile"] },
+  });
+  let page: ArrayBuffer;
+
+  beforeAll(async () => {
+    page = await fixture("document-page.png");
+    await service.initialize();
+  }, 120_000);
+
+  afterAll(async () => {
+    await service.destroy();
+  });
+
+  test("reads columns, a merged table and a formula in order", async () => {
+    const { markdown, blocks, rotation } = await service.recognizeDocument(page);
+    const inOrder = [
+      "Tide Levels",
+      "Harbor crews",
+      "Each sensor",
+      "\\frac { a + b } { c - d }",
+      "Table 1",
+      TABLE_HTML,
+      "All three harbors",
+    ].map((part) => markdown.indexOf(part));
+
+    expect(rotation).toBe(0);
+    expect(inOrder).not.toContain(-1);
+    expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b));
+    expect(markdown).not.toContain("Harbor Survey Report");
+    expect(blocks.some((block) => block.text === "Harbor Survey Report")).toBe(true);
+  }, 60_000);
+
+  test("turns an upside-down page and returns boxes of the input image", async () => {
+    const upright = await platform.canvas.prepareCanvas(page);
+    const turned = rotateCanvas(platform, upright, 180);
+    const result = await service.recognizeDocument(turned);
+    const table = result.blocks.find((block) => block.type === "table");
+
+    expect(result.rotation).toBe(180);
+    expect(result.markdown).toContain(TABLE_HTML);
+    // The table's ruled frame is 200,920 to 1040,1195 on the upright page.
+    expect(Math.abs((table?.box.x ?? 0) - (1240 - 1040))).toBeLessThan(15);
+    expect(Math.abs((table?.box.y ?? 0) - (1754 - 1195))).toBeLessThan(15);
+  }, 60_000);
+
+  test("keeps an inline formula inside its sentence", async () => {
+    const { markdown } = await service.recognizeDocument(await fixture("inline-formula.png"));
+    expect(markdown).toMatch(/energy and mass is \$E = m c.*2.*\$ and/);
+  }, 60_000);
+
+  // The line classifier is 98% sure that the second Thai line is upside down.
+  test("turns only the line that is upside down, and reads a second script", async () => {
+    const { text } = await service.recognizeDocument(await fixture("mixed-lines.png"));
+    expect(text).toContain(
+      "\u0E22\u0E34\u0E19\u0E14\u0E35\u0E15\u0E49\u0E2D\u0E19\u0E23\u0E31\u0E1A\u0E2A\u0E39\u0E48\u0E1B\u0E23\u0E30\u0E40\u0E17\u0E28\u0E44\u0E17\u0E22"
+    );
+    expect(text).toContain(
+      "\u0E23\u0E49\u0E32\u0E19\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E40\u0E1B\u0E34\u0E14\u0E17\u0E38\u0E01\u0E27\u0E31\u0E19"
+    );
+    expect(text).toContain("This line was printed upside down");
+    expect(text).toContain("The final line is upright");
+  }, 60_000);
+
+  test("a call can turn stages off", async () => {
+    const { blocks } = await service.recognizeDocument(page, { tables: false, formulas: false });
+    expect(blocks.every((block) => block.type === "text")).toBe(true);
+  }, 60_000);
+
+  test("uses known text and reads only what it does not cover", async () => {
+    const canvas = await platform.canvas.prepareCanvas(page);
+    const { width, height } = canvas;
+    const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+    // Over the first line of the last paragraph.
+    const knownText = [
+      { text: "Known text", confidence: 1, box: { x: 100, y: 1320, width: 900, height: 26 } },
+    ];
+    const result = await service.recognizeDocumentPage({ data, width, height, knownText });
+
+    expect(result.markdown).toContain("Known text");
+    expect(result.markdown).not.toContain("All three harbors");
+    expect(result.markdown).toContain("Known text twelve centimeters");
+  }, 60_000);
+
+  test("batches keep the input order and settle failures", async () => {
+    const options = { concurrency: 1, settle: true, formulas: false } as const;
+    const settled = await service.batchRecognizeDocument([page, "not-an-image"], options);
+    expect(settled.map((entry) => entry.status)).toEqual(["fulfilled", "rejected"]);
+
+    const streamed: number[] = [];
+    for await (const entry of service.batchRecognizeDocumentStream([page], options)) {
+      streamed.push(entry.index);
+    }
+    expect(streamed).toEqual([0]);
+  }, 60_000);
+});
+
+describe("document pipeline with unwarping", () => {
+  const service = new PaddleOcrService({
+    unwarping: { enabled: true },
+    document: { enabled: true, tables: false, formulas: false },
+  });
+
+  beforeAll(() => service.initialize(), 120_000);
+  afterAll(() => service.destroy());
+
+  test("maps boxes back through the flattening and the turn", async () => {
+    const photo = await loadReceiptFixture();
+    const size = { width: photo.width, height: photo.height };
+    const curled = await platformCanvas(photo.curled);
+    const turned = rotateCanvas(new NodePlatformProvider(), curled, 180);
+
+    const plain = await service.recognize(photo.curled, { noCache: true, flatten: true });
+    const page = await service.recognizeDocument(turned);
+    const expected = plain.results.find((item) => item.text.includes("NPWP"))?.box;
+    const found = page.blocks
+      .flatMap((block) => (block.type === "text" ? block.lines.flat() : []))
+      .find((item) => item.text.includes("NPWP"))?.box;
+    if (!expected || !found) throw new Error("fixture line not recognized");
+
+    // Undo the half turn, which puts the box on the photo recognize() read.
+    const upright = boxBeforeTurn(found, 180, size);
+    expect(page.rotation).toBe(180);
+    expect(Math.abs(upright.x - expected.x)).toBeLessThan(25);
+    expect(Math.abs(upright.y - expected.y)).toBeLessThan(25);
+  }, 60_000);
+});
+
+describe("document pipeline options", () => {
+  test("is off by default and says how to turn it on", async () => {
+    const service = new PaddleOcrService();
+    await expect(service.recognizeDocument(new ArrayBuffer(0))).rejects.toThrow(
+      "document: { enabled: true }"
+    );
+  });
+
+  test("ocrDocument loads only the stages left on, and a missing one is an error", async () => {
+    const page = await fixture("document-page.png");
+    const document = { tables: false, formulas: false, textlineOrientation: false };
+
+    expect((await ocrDocument(page, { document })).markdown).toContain("Each sensor");
+    await expect(ocrDocument(page, { document, tables: true })).rejects.toThrow(
+      'The "tables" stage is not loaded'
+    );
+  }, 60_000);
+});

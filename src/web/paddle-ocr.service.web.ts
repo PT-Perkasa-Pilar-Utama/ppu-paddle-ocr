@@ -5,7 +5,7 @@ import * as ort from "onnxruntime-web";
 import type { CanvasLike } from "ppu-ocv/web";
 
 import type { FlattenedPaddleOcrResult, PaddleOcrResult } from "../core/base-paddle-ocr.service.js";
-import { BasePaddleOcrService } from "../core/base-paddle-ocr.service.js";
+import { BaseDocumentOcrService } from "../core/document/base-document-ocr.service.js";
 import type { CoreCanvas } from "../core/platform.js";
 import { createSessionWithFallback } from "../core/session-factory.js";
 import type { PaddleOptions, RecognizeOptions } from "../interface.js";
@@ -33,7 +33,7 @@ const DEFAULT_WEB_SESSION_OPTIONS: ort.InferenceSession.SessionOptions = {
  * PaddleOcrService for Web/Browser environments.
  * Uses onnxruntime-web and ppu-ocv/web instead of their Node counterparts.
  */
-export class PaddleOcrService extends BasePaddleOcrService {
+export class PaddleOcrService extends BaseDocumentOcrService {
   /**
    * Creates a web PaddleOcrService instance.
    * @param options - Configuration options for the service.
@@ -128,6 +128,10 @@ export class PaddleOcrService extends BasePaddleOcrService {
         this._createSession(new Uint8Array(detModelBuffer)),
         this._createSession(new Uint8Array(recModelBuffer)),
         this.initializeUnwarping(
+          (source, defaultUrl) => this._loadResource(source, defaultUrl),
+          (modelData) => this._createSession(modelData)
+        ),
+        this.initializeDocument(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
           (modelData) => this._createSession(modelData)
         ),

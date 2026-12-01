@@ -34,6 +34,50 @@ export const DICT_BASE_URL = "https://huggingface.co/snowfluke/ppu-paddle-ocr-mo
  */
 export const UNWARPING_MODEL_URL: string = `${MODEL_BASE_URL}/correction/UVDoc_grid.onnx`;
 
+// Document pipeline models. Each loads only when `document.enabled` is set and
+// its stage is on, so none is part of ModelUrls.
+
+/** Page layout and reading order: PP-DocLayoutV3 (about 130 MB). */
+export const LAYOUT_MODEL_URL: string = `${MODEL_BASE_URL}/layout/PP-DocLayoutV3.onnx`;
+
+/** Page orientation (0, 90, 180 or 270 degrees): PP-LCNet_x1_0_doc_ori (about 7 MB). */
+export const PAGE_ORIENTATION_MODEL_URL: string = `${MODEL_BASE_URL}/correction/PP-LCNet_x1_0_doc_ori.onnx`;
+
+/** Upside-down text lines: PP-LCNet_x0_25_textline_ori (about 1 MB). */
+export const TEXTLINE_ORIENTATION_MODEL_URL: string = `${MODEL_BASE_URL}/correction/PP-LCNet_x0_25_textline_ori.onnx`;
+
+/**
+ * Table structure: SLANet_plus (about 8 MB), PaddlePaddle's own export.
+ * `table/SLANet_plus.onnx` on the same host is another export, which
+ * onnxruntime-web 1.29.0 rejects with a ShapeInferenceError.
+ */
+export const TABLE_MODEL_URL: string = `${MODEL_BASE_URL}/table/SLANet_plus_official.onnx`;
+
+/** The files of a formula model. */
+export type FormulaModelUrls = Readonly<{ encoder: string; decoder: string; tokenizer: string }>;
+
+/**
+ * Formula to LaTeX: pix2text-mfr (about 118 MB), under the MIT license. It is
+ * not a PaddleOCR model: Paddle publishes no ONNX formula model, and the
+ * community exports of PP-FormulaNet_plus found were 594 MB and larger.
+ */
+export const FORMULA_MODEL: FormulaModelUrls = {
+  encoder: `${MODEL_BASE_URL}/formula/pix2text-mfr_encoder.onnx`,
+  decoder: `${MODEL_BASE_URL}/formula/pix2text-mfr_decoder.onnx`,
+  tokenizer: `${MODEL_BASE_URL}/formula/pix2text-mfr_tokenizer.json`,
+};
+
+/** Every default file of the document pipeline, for downloading ahead of time. */
+export const DOCUMENT_MODEL_URLS: readonly string[] = [
+  LAYOUT_MODEL_URL,
+  PAGE_ORIENTATION_MODEL_URL,
+  TEXTLINE_ORIENTATION_MODEL_URL,
+  TABLE_MODEL_URL,
+  FORMULA_MODEL.encoder,
+  FORMULA_MODEL.decoder,
+  FORMULA_MODEL.tokenizer,
+];
+
 /**
  * Mirror of {@link MODEL_BASE_URL} on GitHub, used only when
  * `PPU_PADDLE_OCR_MODEL_MIRROR` is set.
