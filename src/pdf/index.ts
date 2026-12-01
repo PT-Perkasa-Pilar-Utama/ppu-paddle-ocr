@@ -26,7 +26,7 @@
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import { init } from "@embedpdf/pdfium";
 import type { DocumentPage } from "../core/document/base-document-ocr.service.js";
-import type { DocumentResult } from "../core/document/types.js";
+import type { DocumentPageResult, DocumentResult } from "../core/document/types.js";
 import type { RecognizeDocumentOptions } from "../interface.js";
 import { PdfFile } from "./pdfium.js";
 import { trustedWords } from "./text-layer.js";
@@ -81,7 +81,7 @@ export type DocumentRecognizer = {
   recognizeDocumentPage: (
     page: DocumentPage,
     options?: RecognizeDocumentOptions
-  ) => Promise<DocumentResult>;
+  ) => Promise<DocumentPageResult>;
 };
 
 let shared: Promise<WrappedPdfiumModule> | null = null;
@@ -167,8 +167,9 @@ export async function* recognizePdfStream(
         { data, width, height, ...(words ? { knownText: words } : {}) },
         perPage
       );
-      const source = words ? "text-layer" : "ocr";
-      yield { ...result, pageNumber: index + 1, width, height, source };
+      const { textSource, ...page } = result;
+      const source = textSource === "known" ? "text-layer" : "ocr";
+      yield { ...page, pageNumber: index + 1, width, height, source };
     }
   } finally {
     file.close();

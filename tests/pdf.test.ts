@@ -115,6 +115,40 @@ describe("recognizePdf", () => {
     expect(page?.text).toContain("Harbor crews record the water level");
   }, 60_000);
 
+  const paragraph = [
+    "The harbor office records every ship",
+    "that enters the port during the day",
+    "and sends the list to the customs team",
+    "before the evening shift takes over",
+  ];
+  const drawn = paragraph.map((value, i) => text(72, 700 - i * 30, value)).join("");
+
+  test("reads the page when its text decodes to something else", async () => {
+    const [page] = await recognizePdf(service, buildPdf([{ content: drawn, wrongUnicode: true }]));
+
+    expect(page?.source).toBe("ocr");
+    expect(page?.text).toContain("The harbor office records every ship");
+    // "harbor", 13 letters on.
+    expect(page?.text).not.toContain("uneobe");
+  }, 60_000);
+
+  test("reads the scan when other text is painted under it", async () => {
+    const under = paragraph.map((value, i) => text(72, 650 - i * 60, value)).join("");
+    const content = `${under}q 560 0 0 792 26 0 cm /Im1 Do Q`;
+    const [page] = await recognizePdf(service, buildPdf([{ content, image: scan }]));
+
+    expect(page?.source).toBe("ocr");
+    expect(page?.text).toContain("Harbor crews record the water level");
+    expect(page?.text).not.toContain("customs team");
+  }, 60_000);
+
+  test("keeps the text layer when it matches the page", async () => {
+    const [page] = await recognizePdf(service, buildPdf([{ content: drawn }]));
+
+    expect(page?.source).toBe("text-layer");
+    expect(page?.text).toBe(paragraph.join("\n"));
+  }, 60_000);
+
   test.each([90, 180, 270])(
     "keeps text that /Rotate %i makes upright",
     async (rotate) => {

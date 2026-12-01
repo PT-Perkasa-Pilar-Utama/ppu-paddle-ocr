@@ -70,3 +70,12 @@ export type DocumentResult = {
   /** Degrees counter-clockwise the page was turned to make it upright. */
   rotation: QuarterTurn;
 };
+
+/** A page given with its text, and whether that text was used. */
+export type DocumentPageResult = DocumentResult & {
+  /**
+   * `"known"` when the given text was used, with OCR for what it does not
+   * cover. `"ocr"` when none was given, or when it does not match the page.
+   */
+  textSource: "known" | "ocr";
+};

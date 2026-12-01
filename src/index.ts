@@ -104,6 +104,7 @@ export type { DocumentPage } from "./core/document/base-document-ocr.service.js"
 export type {
   DocumentBlock,
   DocumentItem,
+  DocumentPageResult,
   DocumentResult,
   FigureBlock,
   FormulaBlock,
