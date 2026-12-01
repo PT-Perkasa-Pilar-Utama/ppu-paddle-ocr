@@ -102,12 +102,15 @@ export { RecognitionService } from "./processor/recognition.service.js";
 
 export type { DocumentPage } from "./core/document/base-document-ocr.service.js";
 export type {
+  CodeBlock,
   DocumentBlock,
   DocumentItem,
   DocumentPageResult,
   DocumentResult,
   FigureBlock,
   FormulaBlock,
+  HeadingBlock,
+  HeadingLevel,
   TableBlock,
   TableCell,
   TextBlock,
