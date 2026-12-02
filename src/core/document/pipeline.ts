@@ -22,6 +22,7 @@ import { shareInside } from "./geometry.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { findTextTables, withTextTables } from "./text-table.js";
 import { contradictsKnownText } from "./plain-formula.js";
+import { contentLength } from "./script-choice.js";
 import type { DocumentItem, DocumentResult } from "./types.js";
 
 /** Below this score the page is left as it is: a wrong turn makes it unreadable. */
@@ -96,6 +97,12 @@ function pickStage<T>(
 
 function isInFormula(item: RecognitionResult, box: Box): boolean {
   return shareInside(item.box, box) >= FORMULA_TEXT_SHARE;
+}
+
+/** How much text a page reads as: the letters and digits of its readings, by confidence. */
+async function readableText(source: DocumentTextSource, canvas: CoreCanvas): Promise<number> {
+  const read = await source.read(canvas, [], {});
+  return read.reduce((sum, { text, confidence }) => sum + confidence * contentLength(text), 0);
 }
 
 /** The known text a formula in this box replaces. */
@@ -174,7 +181,7 @@ export class DocumentPipeline {
 
     const orientation = pickStage(this.stages.orientation, "orientation", options);
     let page: UprightPage = { canvas: image, turn: 0, skew: 0, toSource: (box) => box };
-    page = await this.turnUpright(page, orientation);
+    page = await this.turnUpright(page, orientation, source);
 
     if (options.deskew ?? this.stages.deskew) {
       const { degrees, gain } = measureSkew(this.platform, page.canvas);
@@ -189,7 +196,9 @@ export class DocumentPipeline {
         };
         // Near 45 degrees a page can be straightened onto its side, and the
         // first look could not tell which way up a strongly tilted page is.
-        if (Math.abs(degrees) >= RECHECK_SKEW) page = await this.turnUpright(page, orientation);
+        if (Math.abs(degrees) >= RECHECK_SKEW) {
+          page = await this.turnUpright(page, orientation, source);
+        }
       }
     }
 
@@ -203,18 +212,33 @@ export class DocumentPipeline {
     };
   }
 
-  /** Turn the page by the quarter turn the classifier is sure of. */
+  /**
+   * Turn the page by the quarter turn the classifier is sure of. A half turn
+   * is kept only when the page reads better turned: the classifier turned 12
+   * of 17 upright pages of Hebrew books upside down. A page on its side reads
+   * partly either way, because tall crops are turned, so reading cannot judge
+   * a quarter turn.
+   *
+   * ponytail: the check reads the page twice, and the pipeline reads it once
+   * more. Keep the winning reading if half turns turn out common and slow.
+   */
   private async turnUpright(
     page: UprightPage,
-    orientation: PageOrientationService | null
+    orientation: PageOrientationService | null,
+    source: DocumentTextSource
   ): Promise<UprightPage> {
     const found = await orientation?.classify(page.canvas);
     if (!found || found.turn === 0 || found.score < MIN_TURN_SCORE) return page;
     const { turn } = found;
+    const canvas = rotateCanvas(this.platform, page.canvas, turn);
+    if (turn === 180) {
+      const asIs = await readableText(source, page.canvas);
+      if ((await readableText(source, canvas)) <= asIs) return page;
+    }
     const size = { width: page.canvas.width, height: page.canvas.height };
     return {
       ...page,
-      canvas: rotateCanvas(this.platform, page.canvas, turn),
+      canvas,
       turn: addTurns(page.turn, turn),
       toSource: (box) => page.toSource(boxBeforeTurn(box, turn, size)),
     };

@@ -235,6 +235,17 @@ describe("document pipeline with Hebrew", () => {
     expect(text).toContain("\u05e1\u05da \u05d4\u05db\u05dc 1,250.00");
     expect(text).toContain("\u05d8\u05dc\u05e4\u05d5\u05df: 03-5551234");
   }, 120_000);
+
+  // Page 11 of a public-domain Hebrew book, "Masa ba-erev" on Wikimedia
+  // Commons. The page classifier says it is upside down; reading it both
+  // ways shows it is not.
+  test("leaves an upright page of Hebrew upright", async () => {
+    const result = await service.recognizeDocument(await fixture("hebrew-book-page.jpg"));
+    expect(result.rotation).toBe(0);
+    expect(result.text).toContain(
+      "\u05d4\u05d0\u05de\u05ea \u05e0\u05e8 \u05dc\u05e8\u05d2\u05dc\u05d5 \u05d5\u05d0\u05d5\u05e8"
+    );
+  }, 120_000);
 });
 
 describe("document pipeline with vertical Japanese", () => {

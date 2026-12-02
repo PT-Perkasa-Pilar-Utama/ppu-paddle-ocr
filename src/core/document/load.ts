@@ -30,6 +30,7 @@ import { SLANET_SIZE, SLANEXT_SIZE, TableService } from "../table/table.service.
 import { NrtrRecognitionService } from "../recognition/nrtr.js";
 import { DocumentPipeline } from "./pipeline.js";
 import { toReadingOrder } from "./rtl.js";
+import { trustedHebrew } from "./script-choice.js";
 import type { ScriptReader } from "./script-choice.js";
 
 /** The characters of a list with one per line, without the empty lines at the end. */
@@ -130,7 +131,9 @@ export async function loadDocument(
           parseCharacters(await loadFile(undefined, characters))
         );
         // Its output is already in reading order.
-        scripts.push({ read: (canvas, boxes) => reader.run(canvas, boxes) });
+        scripts.push({
+          read: async (canvas, boxes) => trustedHebrew(await reader.run(canvas, boxes)),
+        });
         continue;
       }
       const { recognition, charactersDictionary } = MODEL_PRESETS[script];
