@@ -177,7 +177,8 @@ await service.destroy();
 
 - `blocks` is a union on `type`: `"text"` and `"figure"` (`lines`), `"table"` (`html`, `cells`), and `"formula"` (`latex`). Check `type` before reading those fields. Boxes are in input-image coordinates; for a PDF, in the rendered page's pixels.
 - `document: { orientation, textlineOrientation, tables, formulas }` all default to `true` once enabled. Set one to `false` in the constructor to skip its download (`formulas: false` saves 118 MB), or per call to skip it once. Passing `true` for a stage that was not loaded throws. Layout (130 MB) always loads.
-- `document.scripts: ["v5-thai-mobile"]` reads uncertain text again with other presets, for pages that mix scripts.
+- `document.scripts: ["v5-thai-mobile"]` reads every line again with other presets, or `"hebrew"`, and keeps each line's best reading, for pages that mix scripts. Right-to-left text comes out in reading order.
+- `document.tables: "accurate"` loads two more table models (497 MB) for harder tables. Vertical Japanese needs `model: MODEL_PRESETS["v5-mobile"]`: the default models have no kana.
 - Batch: `batchRecognizeDocument()` and `batchRecognizeDocumentStream()`, with the `batchRecognize` controls. One-shot: `ocrDocument(image, options)`. Results are not cached.
 - CLI: `ppu-paddle-ocr document <files>`. REST: `POST /v1/document` with `DOCUMENT_ENABLED=true`. Cache warming: `downloadModels({ document: true })`.
 - Tables without ruled lines can lose columns. There is no handwriting, chart, or seal-text model. Do not promise these.

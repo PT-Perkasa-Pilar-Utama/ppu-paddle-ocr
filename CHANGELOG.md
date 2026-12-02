@@ -21,8 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `batchRecognizeDocument()` and `batchRecognizeDocumentStream()` take the
     same controls as the `batchRecognize` methods, and `ocrDocument()` is the
     one-shot helper. `recognizeDocumentPage()` takes raw pixels and known text.
-  - `document.scripts` lists presets whose recognizers read uncertain text
-    again, for pages that mix scripts.
+  - `document.scripts` lists presets, or `"hebrew"`, whose recognizers also
+    read every line, for pages that mix scripts. Each line keeps its best
+    reading, judged by confidence and length. Right-to-left text comes out in
+    reading order.
+  - Hebrew: `scripts: ["hebrew"]` loads the light-svtrv2small model of
+    Rivok/paddleocr-hebrew (about 55 MB, Apache-2.0).
+  - `document.tables: "accurate"` adds SLANeXt_wired and a RT-DETR-L cell
+    detector (about 497 MB) for tables, with `--accurate-tables` in the CLI
+    and `downloadModels({ accurateTables: true })`.
+  - Vertical text is read column by column from the right, and tables without
+    ruled lines that layout misses are found from where their words sit.
   - `downloadModels({ document: true })` caches the models, and each model can
     be replaced through `model`.
 - **PDF input.** `recognizePdf()`, `recognizePdfStream()`, and
@@ -35,6 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **REST server:** `POST /v1/document` reads an image or a PDF when the server
   runs with `DOCUMENT_ENABLED=true`. A PDF with more than `MAX_PDF_PAGES` pages
   (default 8) gets a 400. `GET /v1/models` reports `document.enabled`.
+
+### Fixed
+
+- **Detection:** on a page set in vertical lines, each column was padded by
+  its height on every side, so it covered the columns beside it and read as
+  nothing. On a page where tall boxes hold most of the text, they are now
+  padded by their width. Pages of horizontal text get the same boxes as
+  before.
 
 ### Changed
 
