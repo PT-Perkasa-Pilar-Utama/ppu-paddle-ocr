@@ -7,7 +7,7 @@ import type { RecognitionResult } from "../src/core/base-recognition.service.js"
 import { correctKnownText } from "../src/core/document/correct-text.js";
 import type { DoubtfulCharacter } from "../src/core/document/doubtful-character.js";
 import type { IncompleteWord } from "../src/core/document/incomplete-word.js";
-import type { PdfChar } from "../src/pdf/text-layer.js";
+import type { PdfChar } from "../src/pdf/pdf-char.js";
 import { readTextLayer } from "../src/pdf/text-layer.js";
 
 const at = (row: number) => ({ x: 0, y: row * 100, width: 100, height: 20 });

@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { IncompleteWord } from "../src/core/document/incomplete-word.js";
 import { fillGaps } from "../src/core/document/incomplete-word.js";
-import type { PdfChar } from "../src/pdf/text-layer.js";
+import type { PdfChar } from "../src/pdf/pdf-char.js";
 import { readTextLayer } from "../src/pdf/text-layer.js";
 
 const box = { x: 0, y: 0, width: 100, height: 20 };

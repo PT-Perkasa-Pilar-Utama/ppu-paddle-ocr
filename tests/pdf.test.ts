@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { PaddleOcrService } from "../src/index.js";
 import { countPdfPages, recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
-import type { PdfChar } from "../src/pdf/text-layer.js";
+import type { PdfChar } from "../src/pdf/pdf-char.js";
 import { readTextLayer } from "../src/pdf/text-layer.js";
 import type { PdfImage } from "./pdf-fixture.js";
 import { buildPdf } from "./pdf-fixture.js";
