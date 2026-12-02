@@ -341,18 +341,23 @@ export class BaseDetectionService {
       .grayscale()
       .threshold({ thresh: 0 });
 
+    // Unpadded, so that both engines pad by the same rule.
     const regions = processor.findRegions({
       foreground: "light",
       minArea: minBoxAreaOnPadded,
       thresh: 0,
-      padding: {
-        vertical: paddingVertical,
-        horizontal: paddingHorizontal,
-      },
-      scale: 1 / resizeRatio,
     });
 
-    const boxes = extractBoxesFromRegions(regions, originalWidth, originalHeight);
+    const boxes = extractBoxesFromRegions(
+      regions,
+      canvas.width,
+      canvas.height,
+      resizeRatio,
+      originalWidth,
+      originalHeight,
+      paddingVertical,
+      paddingHorizontal
+    );
 
     this.log(`Found ${boxes.length} potential text boxes (canvas-native)`);
     return boxes;

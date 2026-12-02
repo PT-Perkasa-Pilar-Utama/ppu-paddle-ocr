@@ -179,6 +179,17 @@ describe("block assembly", () => {
     expect(blocks[0]?.text).toBe(`${first} ${second}`);
   });
 
+  test("reads vertical lines from the right, before a block to their left", () => {
+    const columns = [700, 600, 500].map((x, i) => item(`column ${i + 1}`, box(x, 50, 60, 600)));
+    const last = item("column 4", box(400, 50, 60, 500));
+    const blocks = assembleBlocks(
+      [region("vertical_text", box(390, 40, 80, 520))],
+      [...columns, last],
+      none
+    );
+    expect(blocks.map((block) => block.text)).toEqual(["column 1\ncolumn 2\ncolumn 3", "column 4"]);
+  });
+
   test("falls back to text when a table has no structure", () => {
     const table = region("table", box(0, 0, 100, 50));
     const blocks = assembleBlocks([table], [item("cell", box(5, 5, 20, 10))], {

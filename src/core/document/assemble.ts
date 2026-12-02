@@ -4,6 +4,7 @@
 import type { Box } from "../../interface.js";
 import type { LayoutRegion } from "../layout/layout.service.js";
 import type { RecognitionResult } from "../base-recognition.service.js";
+import { lineDirections } from "../detection/box-geometry.js";
 import { groupResultsByLine } from "../recognition/line-grouping.js";
 import type { TableCellSlot, TableStructure } from "../table/structure.js";
 import { codeText } from "./code.js";
@@ -28,12 +29,36 @@ function byPosition(a: { box: Box }, b: { box: Box }): number {
   return a.box.y - b.box.y || a.box.x - b.box.x;
 }
 
-/** Group items into lines, each in reading order. The grouping expects them from the top. */
-export function toLines(items: readonly DocumentItem[]): DocumentItem[][] {
-  const byResult = new Map<RecognitionResult, DocumentItem>(items.map((item) => [item, item]));
-  return groupResultsByLine([...items].sort(byPosition)).lines.map((line) =>
+const NO_ITEMS: ReadonlySet<DocumentItem> = new Set();
+
+/**
+ * Group items into lines, each in reading order. The grouping expects them
+ * from the top. Each vertical line is a line of its own, and those come after
+ * the others, from the right, as vertical Japanese and Chinese are read.
+ */
+export function toLines(
+  items: readonly DocumentItem[],
+  vertical: ReadonlySet<DocumentItem> = NO_ITEMS
+): DocumentItem[][] {
+  const across = items.filter((item) => !vertical.has(item));
+  const byResult = new Map<RecognitionResult, DocumentItem>(across.map((item) => [item, item]));
+  const lines = groupResultsByLine([...across].sort(byPosition)).lines.map((line) =>
     orderLine(line.flatMap((result) => byResult.get(result) ?? []))
   );
+  const columns = items
+    .filter((item) => vertical.has(item))
+    .sort((a, b) => right(b.box) - right(a.box));
+  return [...lines, ...columns.map((column) => [column])];
+}
+
+function right(box: Box): number {
+  return box.x + box.width;
+}
+
+/** The items that are vertical lines of a vertical page. */
+function verticalItems(items: readonly DocumentItem[]): ReadonlySet<DocumentItem> {
+  const directions = lineDirections(items.map((item) => item.box));
+  return new Set(items.filter((_, i) => directions[i] === "vertical"));
 }
 
 /** Lines as plain text, with formulas as bare LaTeX. */
@@ -110,7 +135,8 @@ function assignItems(
 function buildBlock(
   region: LayoutRegion,
   items: readonly DocumentItem[],
-  readings: RegionReadings
+  readings: RegionReadings,
+  vertical: ReadonlySet<DocumentItem>
 ): DocumentBlock | null {
   const { label, box } = region;
   const formula = readings.formulas.get(region);
@@ -119,7 +145,7 @@ function buildBlock(
     return { type: "formula", label, box, text, latex: text, confidence };
   }
 
-  const lines = toLines(items);
+  const lines = toLines(items, vertical);
   const text = linesText(lines);
   const table = readings.tables.get(region);
   if (table && table.cells.length > 0) {
@@ -172,6 +198,16 @@ function looseIndex(line: Box, blocks: readonly DocumentBlock[]): number {
   return column >= 0 ? column : blocks.length;
 }
 
+/** Where a vertical line outside every region belongs: before the first block to its left. */
+function looseColumnIndex(line: Box, blocks: readonly DocumentBlock[]): number {
+  const left = blocks.findIndex(
+    ({ box }) =>
+      right(box) <= line.x &&
+      Math.min(box.y + box.height, line.y + line.height) > Math.max(box.y, line.y)
+  );
+  return left >= 0 ? left : blocks.length;
+}
+
 /**
  * Build the page's blocks in reading order.
  *
@@ -186,13 +222,15 @@ export function assembleBlocks(
   // Inline formulas are items of the text around them, not blocks.
   const containers = regions.filter((region) => region.label !== "inline_formula");
   const { held, loose } = assignItems(containers, items);
+  const vertical = verticalItems(items);
   const blocks = containers.flatMap(
-    (region) => buildBlock(region, held.get(region) ?? [], readings) ?? []
+    (region) => buildBlock(region, held.get(region) ?? [], readings, vertical) ?? []
   );
 
   const looseAt = new Map<number, DocumentItem[]>();
-  for (const line of toLines(loose)) {
-    const index = looseIndex(unionBox(line.map((item) => item.box)), blocks);
+  for (const line of toLines(loose, vertical)) {
+    const box = unionBox(line.map((item) => item.box));
+    const index = vertical.has(line[0]) ? looseColumnIndex(box, blocks) : looseIndex(box, blocks);
     looseAt.set(index, [...(looseAt.get(index) ?? []), ...line]);
   }
 
@@ -200,7 +238,7 @@ export function assembleBlocks(
   for (let index = 0; index <= blocks.length; index++) {
     const extra = looseAt.get(index);
     if (extra) {
-      const lines = toLines(extra);
+      const lines = toLines(extra, vertical);
       const box = unionBox(extra.map((item) => item.box));
       ordered.push({ type: "text", label: "unassigned", box, text: linesText(lines), lines });
     }
