@@ -59,6 +59,16 @@ export type LineDirection = "horizontal" | "vertical";
  */
 const VERTICAL_PAGE_SHARE = 0.5;
 
+/**
+ * A vertical page has at least this many vertical lines. One tall box can be
+ * a single letter: an image of "i" alone read as "1" when its box was taken
+ * for a vertical line.
+ *
+ * ponytail: a page of one or two vertical lines is padded as horizontal text,
+ * as before. Lower this if such pages turn up.
+ */
+const MIN_VERTICAL_LINES = 3;
+
 function isTall(rect: Box): boolean {
   return rect.height >= VERTICAL_LINE_RATIO * rect.width;
 }
@@ -71,8 +81,10 @@ function isTall(rect: Box): boolean {
 export function lineDirections(rects: readonly Box[]): LineDirection[] {
   const area = (rect: Box): number => rect.width * rect.height;
   const total = rects.reduce((sum, rect) => sum + area(rect), 0);
-  const tall = rects.filter(isTall).reduce((sum, rect) => sum + area(rect), 0);
-  const vertical = total > 0 && tall / total > VERTICAL_PAGE_SHARE;
+  const tallRects = rects.filter(isTall);
+  const tall = tallRects.reduce((sum, rect) => sum + area(rect), 0);
+  const vertical =
+    tallRects.length >= MIN_VERTICAL_LINES && total > 0 && tall / total > VERTICAL_PAGE_SHARE;
   return rects.map((rect) => (vertical && isTall(rect) ? "vertical" : "horizontal"));
 }
 

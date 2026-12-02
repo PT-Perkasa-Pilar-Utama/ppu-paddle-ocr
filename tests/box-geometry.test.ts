@@ -52,11 +52,15 @@ describe("line directions", () => {
   const rect = (x: number, width: number, height: number) => ({ x, y: 0, width, height });
 
   test("tall boxes are vertical lines when they hold most of the page's text", () => {
-    const page = [rect(800, 60, 600), rect(680, 60, 450), rect(0, 300, 40)];
-    expect(lineDirections(page)).toEqual(["vertical", "vertical", "horizontal"]);
+    const page = [rect(800, 60, 600), rect(680, 60, 450), rect(560, 60, 500), rect(0, 300, 40)];
+    expect(lineDirections(page)).toEqual(["vertical", "vertical", "vertical", "horizontal"]);
   });
 
   // A lone "1" is as tall and narrow as a short vertical line.
+  test("one tall box alone, such as the letter i, is not a vertical page", () => {
+    expect(lineDirections([rect(0, 6, 20)])).toEqual(["horizontal"]);
+  });
+
   test("a tall box on a page of horizontal lines stays horizontal", () => {
     const page = [rect(0, 600, 40), rect(0, 500, 40), rect(700, 6, 20)];
     expect(lineDirections(page)).toEqual(["horizontal", "horizontal", "horizontal"]);
