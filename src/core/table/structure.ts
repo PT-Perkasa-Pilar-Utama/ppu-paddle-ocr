@@ -50,7 +50,10 @@ export type TableCellSlot = {
 /** The structure the model read, before any text is placed in it. */
 export type TableStructure = {
   cells: TableCellSlot[];
-  /** Mean score of the structure tokens (0-1). */
+  /**
+   * Mean score of the structure tokens (0-1). For a table found from the
+   * positions of its words, the share of its lines with text in several columns.
+   */
   score: number;
 };
 

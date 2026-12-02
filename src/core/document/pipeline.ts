@@ -20,6 +20,7 @@ import { assembleBlocks, moveBlock } from "./assemble.js";
 import { labelPageNumbers } from "./furniture.js";
 import { shareInside } from "./geometry.js";
 import { blocksToMarkdown } from "./markdown.js";
+import { findTextTables, withTextTables } from "./text-table.js";
 import { contradictsKnownText } from "./plain-formula.js";
 import type { DocumentItem, DocumentResult } from "./types.js";
 
@@ -146,7 +147,10 @@ export class DocumentPipeline {
     }
 
     const items = [...text.map((item) => ({ ...item, kind: "text" as const })), ...inline];
-    const assembled = assembleBlocks(regions, items, {
+    // Tables without lines that layout did not find, from where their words are.
+    const textTables = tables ? findTextTables(regions, items) : [];
+    for (const table of textTables) tableReadings.set(table.region, table.structure);
+    const assembled = assembleBlocks(withTextTables(regions, textTables), items, {
       tables: tableReadings,
       formulas: formulaReadings,
     });
