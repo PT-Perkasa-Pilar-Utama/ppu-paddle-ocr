@@ -188,6 +188,38 @@ describe("document pipeline with unwarping", () => {
   }, 60_000);
 });
 
+describe("document pipeline with Arabic", () => {
+  const service = new PaddleOcrService({
+    document: { enabled: true, tables: false, formulas: false, scripts: ["v5-arabic-mobile"] },
+  });
+
+  beforeAll(() => service.initialize(), 120_000);
+  afterAll(() => service.destroy());
+
+  // The model reads a line as it looks, from the left edge.
+  test("returns a line of Arabic in reading order", async () => {
+    const { text } = await service.recognizeDocument(await fixture("arabic-lines.png"));
+    expect(text).toContain(
+      "\u064A\u0633\u062C\u0644 \u0645\u0643\u062A\u0628 \u0627\u0644\u0645\u064A\u0646\u0627\u0621 \u0643\u0644 \u0633\u0641\u064A\u0646\u0629 \u062A\u062F\u062E\u0644"
+    );
+  }, 60_000);
+
+  // Known bug: the Arabic model drops digits and words on lines that mix Arabic
+  // with numbers ("4471" comes out as "71"). test.failing passes while that is
+  // so, and fails once it is fixed: then make it a normal test.
+  test.failing(
+    "keeps numbers and dates on lines with Arabic",
+    async () => {
+      const { text } = await service.recognizeDocument(await fixture("arabic-lines.png"));
+      expect(text).toContain(
+        "\u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062A\u0648\u0631\u0629 4471"
+      );
+      expect(text).toContain("\u062A\u0627\u0631\u064A\u062E 01/12/2026");
+    },
+    60_000
+  );
+});
+
 describe("document pipeline options", () => {
   test("is off by default and says how to turn it on", async () => {
     const service = new PaddleOcrService();

@@ -168,6 +168,17 @@ describe("block assembly", () => {
     ]);
   });
 
+  test("orders the pieces of a right-to-left line from the right", () => {
+    const [first, second] = ["\u0631\u0642\u0645", "\u0627\u0644\u0645\u0628\u0644\u063A"];
+    const blocks = assembleBlocks(
+      [region("text", box(0, 0, 300, 30))],
+      [item(second, box(5, 5, 80, 10)), item(first, box(200, 5, 80, 10))],
+      none
+    );
+
+    expect(blocks[0]?.text).toBe(`${first} ${second}`);
+  });
+
   test("falls back to text when a table has no structure", () => {
     const table = region("table", box(0, 0, 100, 50));
     const blocks = assembleBlocks([table], [item("cell", box(5, 5, 20, 10))], {
