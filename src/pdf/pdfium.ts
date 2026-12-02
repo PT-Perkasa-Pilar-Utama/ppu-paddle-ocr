@@ -3,7 +3,7 @@
 
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Box } from "../interface.js";
-import type { PdfChar } from "./text-layer.js";
+import type { PdfChar } from "./pdf-char.js";
 
 const BITMAP_BGRA = 4;
 /** Draw annotations, and write RGBA instead of BGRA. */
