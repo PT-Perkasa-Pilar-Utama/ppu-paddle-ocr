@@ -4,8 +4,7 @@
 /** The `document` command: images and PDFs in, Markdown or JSON out. */
 
 import type { DocumentResult } from "../core/document/types.js";
-import type { DocumentOptions, RecognizeDocumentOptions } from "../interface.js";
-import type { ModelPreset } from "../model-catalogue.js";
+import type { DocumentOptions, DocumentScript, RecognizeDocumentOptions } from "../interface.js";
 import { MODEL_PRESETS } from "../model-catalogue.js";
 import type { RecognizePdfOptions } from "../pdf/index.js";
 import { PaddleOcrService } from "../processor/paddle-ocr.service.js";
@@ -35,8 +34,8 @@ function isPdf(bytes: ArrayBuffer): boolean {
   return new TextDecoder("latin1").decode(start).includes(PDF_MAGIC);
 }
 
-function isPreset(name: string): name is ModelPreset {
-  return name in MODEL_PRESETS;
+function isScript(name: string): name is DocumentScript {
+  return name === "hebrew" || name in MODEL_PRESETS;
 }
 
 /** Constructor options of the document pipeline, from flags. */
@@ -45,9 +44,11 @@ export function buildDocumentOptions(values: CliValues): DocumentOptions {
     .split(",")
     .map((name) => name.trim())
     .filter((name) => name !== "");
-  const presets = scripts.filter(isPreset);
+  const presets = scripts.filter(isScript);
   if (presets.length < scripts.length) {
-    usageError(`--scripts must list presets from: ${Object.keys(MODEL_PRESETS).join(", ")}`);
+    usageError(
+      `--scripts must list hebrew or presets from: ${Object.keys(MODEL_PRESETS).join(", ")}`
+    );
   }
   if (values["accurate-tables"] && values["no-tables"]) {
     usageError("--accurate-tables and --no-tables cannot be used together");

@@ -24,6 +24,7 @@ import { knownTextMatches, linesToCheck } from "./known-text.js";
 import type { LoadedDocument } from "./load.js";
 import { loadDocument } from "./load.js";
 import { readWithScripts } from "./script-choice.js";
+import { toReadingOrder } from "./rtl.js";
 import type { DocumentPageResult, DocumentResult } from "./types.js";
 
 /** An upright page as raw pixels, such as a rendered PDF page. */
@@ -210,8 +211,11 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
       (box) => !known.some((item) => holdsCentre(box, item.box) || holdsCentre(item.box, box))
     );
     const dictionary = recognition?.charactersDictionary;
+    // Paddle's CTC models read right-to-left text as it looks.
+    const inOrder = (read: RecognitionResult[]): RecognitionResult[] =>
+      read.map((item) => ({ ...item, text: toReadingOrder(item.text) }));
     if (scripts.length === 0) {
-      return recognitor.run(canvas, boxes, dictionary, "per-box", undefined, hooks);
+      return inOrder(await recognitor.run(canvas, boxes, dictionary, "per-box", undefined, hooks));
     }
     // Noise is dropped after every script has been read: text in a script the
     // main model lacks can look like noise to it.
@@ -223,7 +227,7 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
       { minimumConfidence: 0 },
       hooks
     );
-    const best = await readWithScripts(canvas, first, scripts, hooks);
+    const best = await readWithScripts(canvas, inOrder(first), scripts, hooks);
     return dropNoise(
       best,
       recognition?.minimumConfidence ?? DEFAULT_RECOGNITION_OPTIONS.minimumConfidence ?? 0

@@ -6,6 +6,7 @@ import type { PaddleOptions } from "../../interface.js";
 import {
   ACCURATE_TABLE_MODEL,
   FORMULA_MODEL,
+  HEBREW_MODEL,
   LAYOUT_MODEL_URL,
   MODEL_PRESETS,
   PAGE_ORIENTATION_MODEL_URL,
@@ -26,8 +27,17 @@ import { AccurateTableService } from "../table/accurate-table.service.js";
 import { TableCellDetector } from "../table/cell-detector.js";
 import type { TableReader } from "../table/table.service.js";
 import { SLANET_SIZE, SLANEXT_SIZE, TableService } from "../table/table.service.js";
+import { NrtrRecognitionService } from "../recognition/nrtr.js";
 import { DocumentPipeline } from "./pipeline.js";
+import { toReadingOrder } from "./rtl.js";
 import type { ScriptReader } from "./script-choice.js";
+
+/** The characters of a list with one per line, without the empty lines at the end. */
+function parseCharacters(source: ArrayBuffer): string[] {
+  const lines = parseDictionary(source);
+  while (lines.at(-1) === "") lines.pop();
+  return lines;
+}
 
 /** Everything the document pipeline loaded, and how to release it. */
 export type LoadedDocument = {
@@ -110,17 +120,41 @@ export async function loadDocument(
           );
 
     const scripts: ScriptReader[] = [];
-    for (const preset of document.scripts ?? []) {
-      const { recognition, charactersDictionary } = MODEL_PRESETS[preset];
-      scripts.push({
-        dictionary: parseDictionary(await loadFile(undefined, charactersDictionary)),
-        recognizer: new BaseRecognitionService(
+    for (const script of document.scripts ?? []) {
+      if (script === "hebrew") {
+        const { encoder, step, characters } = HEBREW_MODEL;
+        const reader = new NrtrRecognitionService(
           platform,
-          await open(undefined, recognition),
-          options.recognition,
-          options.debugging,
-          options.processing?.engine
-        ),
+          await open(undefined, encoder),
+          await open(undefined, step),
+          parseCharacters(await loadFile(undefined, characters))
+        );
+        // Its output is already in reading order.
+        scripts.push({ read: (canvas, boxes) => reader.run(canvas, boxes) });
+        continue;
+      }
+      const { recognition, charactersDictionary } = MODEL_PRESETS[script];
+      const dictionary = parseDictionary(await loadFile(undefined, charactersDictionary));
+      const recognizer = new BaseRecognitionService(
+        platform,
+        await open(undefined, recognition),
+        options.recognition,
+        options.debugging,
+        options.processing?.engine
+      );
+      scripts.push({
+        read: async (canvas, boxes, hooks) => {
+          const read = await recognizer.run(
+            canvas,
+            [...boxes],
+            dictionary,
+            "per-box",
+            { minimumConfidence: 0 },
+            hooks
+          );
+          // Paddle's CTC models read right-to-left text as it looks.
+          return read.map((item) => ({ ...item, text: toReadingOrder(item.text) }));
+        },
       });
     }
 

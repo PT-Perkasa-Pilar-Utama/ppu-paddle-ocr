@@ -61,8 +61,8 @@ Document pipeline (document):
   --no-tables                    return tables as text
   --accurate-tables              read tables with larger models (adds ~497 MB)
   --no-formulas                  do not read formulas as LaTeX (saves a ~118 MB model)
-  --scripts <presets>            comma-separated presets that read uncertain text again,
-                                 e.g. v5-thai-mobile,v5-arabic-mobile
+  --scripts <presets>            comma-separated presets, or hebrew, that also read every
+                                 line, e.g. v5-thai-mobile,hebrew
   --include-furniture            keep page headers, footers and page numbers in the Markdown
   --no-text-layer                (PDF) read every page with OCR
   --dpi <n>                      (PDF) resolution the pages are rendered at (default 200)

@@ -46,6 +46,10 @@ describe("document flags", () => {
 
   test("reject an unknown preset and a bad dpi", () => {
     expect(() => buildDocumentOptions({ scripts: "v5-klingon" })).toThrow("--scripts");
+    expect(buildDocumentOptions({ scripts: "hebrew,v5-arabic-mobile" }).scripts).toEqual([
+      "hebrew",
+      "v5-arabic-mobile",
+    ]);
     expect(() => buildPdfOptions({ dpi: "high" })).toThrow("--dpi");
   });
 });
