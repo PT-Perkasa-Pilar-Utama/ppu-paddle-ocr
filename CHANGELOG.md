@@ -49,8 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Detection:** on a page set in vertical lines, each column was padded by
   its height on every side, so it covered the columns beside it and read as
-  nothing. On a page where tall boxes hold most of the text, they are now
-  padded by their width. Pages of horizontal text get the same boxes as
+  nothing. On a page where three or more tall boxes hold most of the text,
+  they are now padded by their width. Pages of horizontal text get the same boxes as
   before.
 
 ### Changed
