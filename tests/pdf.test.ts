@@ -31,6 +31,37 @@ describe("PDF text layer", () => {
     expect(layer?.words.map((word) => word.text)).toEqual(["ab", "cd", "c"]);
   });
 
+  describe("code 2", () => {
+    /** One line per string, where "^" is code 2 and every character is in one font. */
+    const lines = (...texts: [string, number][]): PdfChar[] =>
+      texts.flatMap(([value, font], row) =>
+        [...value, "\n"].map((character, i) => ({
+          code: character === "^" ? 2 : (character.codePointAt(0) ?? 0),
+          box: character === "\n" ? null : { x: i * 10, y: row * 30, width: 9, height: 12 },
+          visible: true,
+          angle: 0,
+          font,
+        }))
+      );
+    const words = (...texts: [string, number][]) =>
+      readTextLayer(lines(...texts))?.words.map((word) => word.text);
+    const plain = Array.from({ length: 30 }, (): [string, number] => ["plain words here", 1]);
+
+    test("is a hyphen at the end of a line", () => {
+      expect(words(["a long^", 1], ["word", 1], ...plain)?.slice(0, 3)).toEqual([
+        "a",
+        "long-",
+        "word",
+      ]);
+    });
+
+    // One font gave it for a delta, inside lines and at their ends.
+    test("is not a hyphen in a font that also has it inside a line", () => {
+      const found = words(["of ^ receptor", 2], ["and ^", 2], ["a long^", 1], ...plain);
+      expect(found?.slice(0, 6)).toEqual(["of", "receptor", "and", "a", "long-", "plain"]);
+    });
+  });
+
   test("leaves the page to OCR when the text is hidden, undecodable or turned", () => {
     expect(readTextLayer([])).toBeNull();
     expect(readTextLayer(chars("hidden", { visible: false }))).toBeNull();
