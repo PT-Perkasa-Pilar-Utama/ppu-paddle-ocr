@@ -4,6 +4,7 @@
 import type { Tensor } from "onnxruntime-common";
 import type { Box, DebuggingOptions, RecognitionOptions } from "../../interface.js";
 import type { CanvasOps, CoreCanvas, PlatformProvider } from "../platform.js";
+import { VERTICAL_LINE_RATIO } from "../detection/box-geometry.js";
 import { decodeResults } from "./ctc.js";
 import { MIN_CROP_WIDTH } from "./ctc.js";
 import { preprocessImage } from "./image-tensor.js";
@@ -39,7 +40,7 @@ export type RecognitionContext = {
  */
 export function rotateTallCropIfNeeded(crop: CoreCanvas, ctx: RecognitionContext): CoreCanvas {
   if (!(ctx.options.rotateVerticalCrops ?? true)) return crop;
-  if (crop.height / crop.width < 1.5) return crop;
+  if (crop.height / crop.width < VERTICAL_LINE_RATIO) return crop;
   const rotated = ctx.platform.createCanvas(crop.height, crop.width);
   const c = rotated.getContext("2d");
   c.translate(0, crop.width);

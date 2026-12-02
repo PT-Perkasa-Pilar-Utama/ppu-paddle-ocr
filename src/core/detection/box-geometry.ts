@@ -45,17 +45,56 @@ export function calculateResizeDimensions(
 }
 
 /**
- * Expands a bounding rect by padding derived from its height, clamped to canvas bounds.
+ * A box at least this many times taller than wide is a vertical line of text
+ * (upstream PaddleOCR's convention for rotating crops).
+ */
+export const VERTICAL_LINE_RATIO = 1.5;
+
+/** Which way a line of text runs. */
+export type LineDirection = "horizontal" | "vertical";
+
+/**
+ * A page holds more than this share of its text area in vertical lines when
+ * it is set vertically, as Japanese and Chinese often are.
+ */
+const VERTICAL_PAGE_SHARE = 0.5;
+
+function isTall(rect: Box): boolean {
+  return rect.height >= VERTICAL_LINE_RATIO * rect.width;
+}
+
+/**
+ * The direction of each line. On a vertical page, tall boxes are vertical
+ * lines. Elsewhere every box is horizontal: a lone "1" is as tall and narrow
+ * as a short vertical line, so the shape of one box cannot decide.
+ */
+export function lineDirections(rects: readonly Box[]): LineDirection[] {
+  const area = (rect: Box): number => rect.width * rect.height;
+  const total = rects.reduce((sum, rect) => sum + area(rect), 0);
+  const tall = rects.filter(isTall).reduce((sum, rect) => sum + area(rect), 0);
+  const vertical = total > 0 && tall / total > VERTICAL_PAGE_SHARE;
+  return rects.map((rect) => (vertical && isTall(rect) ? "vertical" : "horizontal"));
+}
+
+/**
+ * Expands a bounding rect by padding derived from its text height, clamped to
+ * canvas bounds. A vertical line's text height is its width, and its padding
+ * along the line is the horizontal padding.
  */
 export function applyPaddingToRect(
   rect: Box,
   maxWidth: number,
   maxHeight: number,
   paddingVertical: number,
-  paddingHorizontal: number
+  paddingHorizontal: number,
+  direction: LineDirection = "horizontal"
 ): Box {
-  const verticalPadding = Math.round(rect.height * paddingVertical);
-  const horizontalPadding = Math.round(rect.height * paddingHorizontal);
+  const vertical = direction === "vertical";
+  const textHeight = vertical ? rect.width : rect.height;
+  const verticalPadding = Math.round(textHeight * (vertical ? paddingHorizontal : paddingVertical));
+  const horizontalPadding = Math.round(
+    textHeight * (vertical ? paddingVertical : paddingHorizontal)
+  );
 
   let x = rect.x - horizontalPadding;
   let y = rect.y - verticalPadding;
@@ -94,6 +133,28 @@ export function convertToOriginalCoordinates(
 }
 
 /**
+ * Pads boxes found on the detection map, each by its line direction, and maps
+ * them to the original image. Boxes of 5 pixels or less on a side are dropped.
+ */
+function padAndMap(
+  rects: readonly Box[],
+  width: number,
+  height: number,
+  paddingVertical: number,
+  paddingHorizontal: number,
+  toOriginal: (padded: Box) => Box
+): Box[] {
+  const directions = lineDirections(rects);
+  return rects
+    .map((rect, i) =>
+      toOriginal(
+        applyPaddingToRect(rect, width, height, paddingVertical, paddingHorizontal, directions[i])
+      )
+    )
+    .filter((box) => box.width > 5 && box.height > 5);
+}
+
+/**
  * Iterates OpenCV contours and converts each to a padded, coordinate-mapped `Box`.
  */
 export function extractBoxesFromContours(
@@ -107,7 +168,7 @@ export function extractBoxesFromContours(
   paddingVertical: number,
   paddingHorizontal: number
 ): Box[] {
-  const boxes: Box[] = [];
+  const rects: Box[] = [];
 
   // iterate() hands out a new cv.Mat per contour that neither the GC nor
   // contours.destroy() frees, so each one is deleted here. Without this the
@@ -115,70 +176,45 @@ export function extractBoxesFromContours(
   contours.iterate((contour: cv.Mat) => {
     try {
       const rect = contours.getRect(contour);
-
-      if (rect.width * rect.height <= minBoxArea) {
-        return;
-      }
-
-      const paddedRect = applyPaddingToRect(
-        rect,
-        width,
-        height,
-        paddingVertical,
-        paddingHorizontal
-      );
-      const finalBox = convertToOriginalCoordinates(
-        paddedRect,
-        resizeRatio,
-        originalWidth,
-        originalHeight
-      );
-
-      if (finalBox.width > 5 && finalBox.height > 5) {
-        boxes.push(finalBox);
-      }
+      if (rect.width * rect.height > minBoxArea) rects.push(rect);
     } finally {
       contour.delete();
     }
   });
 
-  return boxes;
+  return padAndMap(rects, width, height, paddingVertical, paddingHorizontal, (padded) =>
+    convertToOriginalCoordinates(padded, resizeRatio, originalWidth, originalHeight)
+  );
 }
 
 /**
- * Converts raw region bboxes from `findRegions` into `Box` objects clamped to the original image.
+ * Converts the unpadded region bboxes from `findRegions`, on the detection
+ * map, into padded `Box` objects on the original image.
  */
 export function extractBoxesFromRegions(
-  regions: Array<{
-    bbox: { x0: number; y0: number; x1: number; y1: number };
-    area: number;
-  }>,
+  regions: Array<{ bbox: { x0: number; y0: number; x1: number; y1: number } }>,
+  width: number,
+  height: number,
+  resizeRatio: number,
   originalWidth: number,
-  originalHeight: number
+  originalHeight: number,
+  paddingVertical: number,
+  paddingHorizontal: number
 ): Box[] {
-  const boxes: Box[] = [];
-
-  for (const region of regions) {
-    const { bbox } = region;
-
-    const box: Box = {
-      x: Math.max(0, bbox.x0),
-      y: Math.max(0, bbox.y0),
-      width: bbox.x1 - bbox.x0,
-      height: bbox.y1 - bbox.y0,
-    };
-
-    if (box.x + box.width > originalWidth) {
-      box.width = originalWidth - box.x;
-    }
-    if (box.y + box.height > originalHeight) {
-      box.height = originalHeight - box.y;
-    }
-
-    if (box.width > 5 && box.height > 5) {
-      boxes.push(box);
-    }
-  }
-
-  return boxes;
+  const rects = regions.map(({ bbox }) => ({
+    x: bbox.x0,
+    y: bbox.y0,
+    width: bbox.x1 - bbox.x0,
+    height: bbox.y1 - bbox.y0,
+  }));
+  // Corners are scaled and rounded as findRegions did when it padded, so
+  // boxes stay where they were.
+  const scale = 1 / resizeRatio;
+  return padAndMap(rects, width, height, paddingVertical, paddingHorizontal, (padded) => {
+    const x = Math.max(0, Math.round(padded.x * scale));
+    const y = Math.max(0, Math.round(padded.y * scale));
+    const x1 = Math.min(originalWidth, Math.round((padded.x + padded.width) * scale));
+    const y1 = Math.min(originalHeight, Math.round((padded.y + padded.height) * scale));
+    return { x, y, width: x1 - x, height: y1 - y };
+  });
 }

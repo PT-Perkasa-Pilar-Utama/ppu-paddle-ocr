@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { CoreCanvas } from "../src/core/platform.js";
 import { boxBeforeTurn, rotateCanvas } from "../src/core/orientation/rotate.js";
 import { straighten } from "../src/core/orientation/skew.js";
-import { ocrDocument, PaddleOcrService } from "../src/index.js";
+import { MODEL_PRESETS, ocrDocument, PaddleOcrService } from "../src/index.js";
 import { NodePlatformProvider } from "../src/processor/platform.node.js";
 import { loadReceiptFixture } from "./unwarping-fixture.js";
 
@@ -234,6 +234,29 @@ describe("document pipeline with Hebrew", () => {
     expect(text).toContain("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd");
     expect(text).toContain("\u05e1\u05da \u05d4\u05db\u05dc 1,250.00");
     expect(text).toContain("\u05d8\u05dc\u05e4\u05d5\u05df: 03-5551234");
+  }, 120_000);
+});
+
+describe("document pipeline with vertical Japanese", () => {
+  const service = new PaddleOcrService({
+    model: MODEL_PRESETS["v5-mobile"],
+    document: { enabled: true, tables: false, formulas: false },
+  });
+
+  beforeAll(() => service.initialize(), 120_000);
+  afterAll(() => service.destroy());
+
+  // Six columns from the opening of The Pillow Book, read from the right.
+  test("reads each column, from the right", async () => {
+    const { text } = await service.recognizeDocument(await fixture("vertical-japanese.png"));
+    expect(text.split("\n")).toEqual([
+      "\u6625\u306f\u3042\u3051\u307c\u306e",
+      "\u3084\u3046\u3084\u3046\u767d\u304f\u306a\u308a\u3086\u304f",
+      "\u5c71\u304e\u308f\u5c11\u3057\u3042\u304b\u308a\u3066",
+      "\u7d2b\u3060\u3061\u305f\u308b\u96f2\u306e",
+      "\u7d30\u304f\u305f\u306a\u3073\u304d\u305f\u308b",
+      "\u590f\u306f\u591c\u6708\u306e\u3053\u308d\u306f\u3055\u3089\u306a\u308a",
+    ]);
   }, 120_000);
 });
 

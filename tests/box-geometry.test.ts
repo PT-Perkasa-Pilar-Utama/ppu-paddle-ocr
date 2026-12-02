@@ -1,6 +1,10 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { Contours, ImageProcessor, cv } from "ppu-ocv";
-import { extractBoxesFromContours } from "../src/core/detection/box-geometry.js";
+import {
+  applyPaddingToRect,
+  extractBoxesFromContours,
+  lineDirections,
+} from "../src/core/detection/box-geometry.js";
 
 /**
  * Each contour that `Contours.iterate` hands out is a new cv.Mat on the
@@ -41,5 +45,36 @@ describe("extractBoxesFromContours", () => {
       contours.destroy();
       map.delete();
     }
+  });
+});
+
+describe("line directions", () => {
+  const rect = (x: number, width: number, height: number) => ({ x, y: 0, width, height });
+
+  test("tall boxes are vertical lines when they hold most of the page's text", () => {
+    const page = [rect(800, 60, 600), rect(680, 60, 450), rect(0, 300, 40)];
+    expect(lineDirections(page)).toEqual(["vertical", "vertical", "horizontal"]);
+  });
+
+  // A lone "1" is as tall and narrow as a short vertical line.
+  test("a tall box on a page of horizontal lines stays horizontal", () => {
+    const page = [rect(0, 600, 40), rect(0, 500, 40), rect(700, 6, 20)];
+    expect(lineDirections(page)).toEqual(["horizontal", "horizontal", "horizontal"]);
+  });
+
+  test("a vertical line is padded from its width, along and across", () => {
+    const column = { x: 400, y: 100, width: 60, height: 600 };
+    expect(applyPaddingToRect(column, 1000, 1000, 0.4, 0.6, "vertical")).toEqual({
+      x: 376,
+      y: 64,
+      width: 108,
+      height: 672,
+    });
+    expect(applyPaddingToRect(column, 1000, 1000, 0.4, 0.6)).toEqual({
+      x: 40,
+      y: 0,
+      width: 780,
+      height: 940,
+    });
   });
 });
