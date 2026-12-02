@@ -11,6 +11,28 @@ const SAME_TEXT_IOU = 0.5;
 
 const LETTER_MARK_OR_DIGIT = /[\p{L}\p{M}\p{N}]/gu;
 
+const HEBREW_LETTER = /[\u05D0-\u05EA]/u;
+
+/**
+ * The Hebrew reader's confidence is a mean token probability, not a CTC
+ * confidence, so it is not compared with the others below this. On 17 scans
+ * of Hebrew books, 87% of its words at 0.95 or more were in the page's text,
+ * 58% at 0.90 to 0.95, and 18% at 0.80 to 0.90.
+ */
+const MIN_HEBREW_CONFIDENCE = 0.9;
+
+/**
+ * The Hebrew readings that may replace another reading: sure ones with
+ * Hebrew letters. The model also reads Latin, and on an English receipt it
+ * turned "M" into "H" and "0" into "O" at 0.97, and read Hebrew into a logo
+ * at up to 0.77.
+ */
+export function trustedHebrew(readings: readonly RecognitionResult[]): RecognitionResult[] {
+  return readings.filter(
+    ({ text, confidence }) => confidence >= MIN_HEBREW_CONFIDENCE && HEBREW_LETTER.test(text)
+  );
+}
+
 /** Reads boxes in another script, each reading in reading order. */
 export type ScriptReader = {
   read: (
@@ -20,7 +42,8 @@ export type ScriptReader = {
   ) => Promise<RecognitionResult[]>;
 };
 
-function contentLength(text: string): number {
+/** The letters, marks and digits of a text. */
+export function contentLength(text: string): number {
   return text.match(LETTER_MARK_OR_DIGIT)?.length ?? 0;
 }
 

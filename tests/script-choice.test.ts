@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { bestReading } from "../src/core/document/script-choice.js";
+import { bestReading, trustedHebrew } from "../src/core/document/script-choice.js";
 
 const reading = (text: string, confidence: number) => ({ text, confidence });
 const RUSSIAN = "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430";
@@ -33,5 +33,21 @@ describe("choosing between recognizers", () => {
 
   test("symbols alone are judged by confidence", () => {
     expect(bestReading([reading("+-", 0.6), reading("--", 0.8)]).text).toBe("--");
+  });
+});
+
+describe("Hebrew readings", () => {
+  const at = { x: 0, y: 0, width: 10, height: 10 };
+  const reading = (text: string, confidence: number) => ({ text, confidence, box: at });
+
+  test("only sure readings with Hebrew letters may replace another", () => {
+    const sure = reading("\u05E9\u05DC\u05D5\u05DD 2024", 0.97);
+    expect(
+      trustedHebrew([
+        sure,
+        reading("ALFAHART", 0.97),
+        reading("\u05DB\u05E9\u05E4\u05D5\u05E8", 0.77),
+      ])
+    ).toEqual([sure]);
   });
 });
