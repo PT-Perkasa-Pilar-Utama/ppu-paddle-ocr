@@ -589,6 +589,7 @@ for (const block of page.blocks) {
 | Formulas to LaTeX, inline and on their own line | pix2text-mfr                | 118 MB | `formulas: false`            |
 | Upside-down text lines                          | PP-LCNet_x0_25_textline_ori |   1 MB | `textlineOrientation: false` |
 | Table rows, columns, and merged cells, as HTML  | SLANet_plus                 |   8 MB | `tables: false`              |
+| More accurate tables, with `tables: "accurate"` | SLANeXt_wired, RT-DETR-L    | 497 MB | off unless enabled           |
 
 Set a stage to `false` in the constructor to skip its download, or in a call to skip it for one page. Asking a call for a stage that was not loaded throws. On an Apple Silicon laptop, the test page (two columns, a table, and a formula) takes about 3 seconds on Node or Bun and about 9 to 14 seconds on WASM.
 
@@ -600,8 +601,8 @@ for await (const item of service.batchRecognizeDocumentStream(images)) console.l
 // one page, no service to manage
 const { markdown } = await ocrDocument(imageBuffer, { document: { formulas: false } });
 
-// pages that mix scripts: these recognizers read uncertain text again
-new PaddleOcrService({ document: { enabled: true, scripts: ["v5-thai-mobile"] } });
+// pages that mix scripts: each reader also reads every line, and each line keeps its best reading
+new PaddleOcrService({ document: { enabled: true, scripts: ["v5-arabic-mobile", "hebrew"] } });
 
 // fill the cache for CI or Docker builds (Node and Bun)
 await PaddleOcrService.downloadModels({ document: true });
@@ -611,6 +612,10 @@ await PaddleOcrService.downloadModels({ document: true });
 - **Text outside every layout region** is kept, in blocks labelled `"unassigned"`.
 - **Page headers, footers, and page numbers** that layout finds stay out of `markdown` unless you set `includeFurniture: true`. They are always in `blocks` and `text`.
 - **Results are not cached**, unlike those of `recognize()`.
+- **Right-to-left text** (Arabic, Hebrew) is in reading order, and numbers and Latin words inside it keep their own order.
+- **Vertical text**, as in Japanese and Chinese, is read column by column from the right. The default models have no kana, so read Japanese with `model: MODEL_PRESETS["v5-mobile"]`.
+- **Tables without ruled lines** that layout misses are found from where their words sit.
+- **Hebrew** (`scripts: ["hebrew"]`, about 55 MB) uses the light-svtrv2small model of [Rivok/paddleocr-hebrew](https://huggingface.co/Rivok/paddleocr-hebrew) (Apache-2.0), which is fine-tuned from PaddleOCR. On 15 scans of old public-domain Hebrew books, its words matched the checked text with an F1 of 0.58, against 0.007 without it.
 
 **Limits.** Tables without ruled lines can lose columns: on the sample receipt, item names and prices share a cell. A detected text box that spans two cells goes to one of them. A formula longer than 256 tokens is read as plain text, because decoding slows down with length and blocks the thread (about 5 seconds at 256 tokens). There is no handwriting model, language model, chart reader, or seal-text model. pix2text-mfr is not a PaddleOCR model: Paddle publishes no ONNX formula model. Its model card says MIT. You can replace it with `model.formulaEncoder`, `model.formulaDecoder`, and `model.formulaTokenizer`.
 
@@ -1245,14 +1250,14 @@ volume is bounded and known. A model URL you pass yourself is never rewritten.
 
 ### `DocumentOptions`
 
-| Property              |      Type       | Default | Description                                                               |
-| :-------------------- | :-------------: | :-----: | :------------------------------------------------------------------------ |
-| `enabled`             |    `boolean`    | `false` | Load the document models during `initialize()`.                           |
-| `orientation`         |    `boolean`    | `true`  | Turn sideways and upside-down pages upright.                              |
-| `textlineOrientation` |    `boolean`    | `true`  | Read lines that may be upside down both ways and keep the better reading. |
-| `tables`              |    `boolean`    | `true`  | Read table structure. When off, tables are text.                          |
-| `formulas`            |    `boolean`    | `true`  | Read formulas as LaTeX. When off, they go through text recognition.       |
-| `scripts`             | `ModelPreset[]` |  `[]`   | Presets that read uncertain text again; the most confident reading wins.  |
+| Property              |          Type           | Default | Description                                                                                                                |
+| :-------------------- | :---------------------: | :-----: | :------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`             |        `boolean`        | `false` | Load the document models during `initialize()`.                                                                            |
+| `orientation`         |        `boolean`        | `true`  | Turn sideways and upside-down pages upright. A page is turned upside down only when it reads better that way.              |
+| `textlineOrientation` |        `boolean`        | `true`  | Read lines that may be upside down both ways and keep the better reading.                                                  |
+| `tables`              | `boolean \| "accurate"` | `true`  | Read table structure. When off, tables are text. `"accurate"` adds two large models (497 MB), about 2 s per table on Node. |
+| `formulas`            |        `boolean`        | `true`  | Read formulas as LaTeX. When off, they go through text recognition.                                                        |
+| `scripts`             |   `DocumentScript[]`    |  `[]`   | Presets, or `"hebrew"`, that also read every line; each line keeps its best reading.                                       |
 
 `recognizeDocument()` takes the four stage switches per call, plus `includeFurniture` and `unwarp`. The batch methods add the batch controls. See [Document Pipeline](#document-pipeline).
 
