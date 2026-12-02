@@ -204,16 +204,20 @@ describe("document pipeline with Arabic", () => {
     );
   }, 60_000);
 
-  // Known bug: the Arabic model drops digits and words on lines that mix Arabic
-  // with numbers ("4471" comes out as "71"). test.failing passes while that is
-  // so, and fails once it is fixed: then make it a normal test.
+  test("keeps the digits of a number on a line with Arabic", async () => {
+    const { text } = await service.recognizeDocument(await fixture("arabic-lines.png"));
+    expect(text).toContain(
+      "\u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062A\u0648\u0631\u0629 4471"
+    );
+  }, 60_000);
+
+  // Known bug: the Arabic model reads "01/12/2026" as "01/12/20" even from
+  // the crop alone. test.failing passes while that is so, and fails once it
+  // is fixed: then make it a normal test.
   test.failing(
-    "keeps numbers and dates on lines with Arabic",
+    "keeps the whole date on a line with Arabic",
     async () => {
       const { text } = await service.recognizeDocument(await fixture("arabic-lines.png"));
-      expect(text).toContain(
-        "\u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062A\u0648\u0631\u0629 4471"
-      );
       expect(text).toContain("\u062A\u0627\u0631\u064A\u062E 01/12/2026");
     },
     60_000

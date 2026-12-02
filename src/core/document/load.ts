@@ -138,10 +138,12 @@ export async function loadDocument(
       }
       const { recognition, charactersDictionary } = MODEL_PRESETS[script];
       const dictionary = parseDictionary(await loadFile(undefined, charactersDictionary));
+      // One crop at a time: padding a crop to the widest of its batch made the
+      // Arabic model drop "44" from "4471", though it read the crop alone.
       const recognizer = new BaseRecognitionService(
         platform,
         await open(undefined, recognition),
-        options.recognition,
+        { ...options.recognition, recBatchSize: 1 },
         options.debugging,
         options.processing?.engine
       );
