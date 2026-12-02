@@ -26,6 +26,13 @@ export type PdfChar = {
 };
 
 const LINE_BREAK_HYPHEN = 2;
+/**
+ * Stands for a code 2 that is not a line-break hyphen. U+FFFE is never text,
+ * and unlike U+FFFD it still tells the font's glyphs apart.
+ */
+const NOT_A_HYPHEN = 0xfffe;
+const LINE_FEED = 10;
+const CARRIAGE_RETURN = 13;
 const HYPHEN = "-";
 const REPLACEMENT = 0xfffd;
 const PRIVATE_USE_START = 0xe000;
@@ -71,6 +78,7 @@ type PlacedChar = PdfChar & { box: Box };
 function isBroken(code: number): boolean {
   return (
     code === REPLACEMENT ||
+    code === NOT_A_HYPHEN ||
     (code >= PRIVATE_USE_START && code <= PRIVATE_USE_END) ||
     (code < 32 && code !== LINE_BREAK_HYPHEN)
   );
@@ -95,7 +103,8 @@ function startsWord(previous: Box, next: Box): boolean {
  * Hidden and turned characters are left out. So are undecodable ones, but a
  * word with one gap of them is also listed as incomplete, for OCR to fill in.
  */
-export function readTextLayer(chars: readonly PdfChar[]): TextLayer | null {
+export function readTextLayer(given: readonly PdfChar[]): TextLayer | null {
+  const chars = withHyphensChecked(given);
   const visible = chars.filter((char) => char.visible && !isSpace(char.code));
   if (visible.length === 0) return null;
   const broken = visible.filter((char) => isBroken(char.code)).length;
@@ -127,6 +136,35 @@ export function readTextLayer(chars: readonly PdfChar[]): TextLayer | null {
   for (const chars of runs) addRun(layer, chars, uses);
   layer.doubtful = findDoubtful(runs, uses);
   return layer;
+}
+
+/** True when the character after `index` is on another line, as after a line-break hyphen. */
+function endsLine(chars: readonly PdfChar[], index: number): boolean {
+  const next = chars[index + 1];
+  if (!next || next.code === LINE_FEED || next.code === CARRIAGE_RETURN) return true;
+  const here = chars[index].box;
+  const after = chars.slice(index + 1).find((char) => char.box && !isSpace(char.code))?.box;
+  if (!here || !after) return true;
+  const height = Math.max(here.height, after.height);
+  const drop = Math.abs(after.y + after.height / 2 - (here.y + here.height / 2));
+  return drop >= height / 2 || after.x <= here.x;
+}
+
+/**
+ * pdfium gives code 2 for a hyphen at a line break, but a font can also use it
+ * for a glyph of its own: one used it for a delta. A font with a code 2 inside
+ * a line uses it for such a glyph, so all its code 2s are undecodable.
+ */
+function withHyphensChecked(chars: readonly PdfChar[]): readonly PdfChar[] {
+  const fonts = new Set(
+    chars
+      .filter((char, index) => char.code === LINE_BREAK_HYPHEN && !endsLine(chars, index))
+      .map((char) => char.font)
+  );
+  if (fonts.size === 0) return chars;
+  return chars.map((char) =>
+    char.code === LINE_BREAK_HYPHEN && fonts.has(char.font) ? { ...char, code: NOT_A_HYPHEN } : char
+  );
 }
 
 /** Where each character went in the words. */
