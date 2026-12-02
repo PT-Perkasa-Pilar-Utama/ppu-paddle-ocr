@@ -220,6 +220,23 @@ describe("document pipeline with Arabic", () => {
   );
 });
 
+describe("document pipeline with Hebrew", () => {
+  const service = new PaddleOcrService({
+    document: { enabled: true, tables: false, formulas: false, scripts: ["hebrew"] },
+  });
+
+  beforeAll(() => service.initialize(), 120_000);
+  afterAll(() => service.destroy());
+
+  // The Hebrew reader gives reading order, so it must not be turned around.
+  test("reads Hebrew lines in reading order, with their numbers", async () => {
+    const { text } = await service.recognizeDocument(await fixture("hebrew-lines.png"));
+    expect(text).toContain("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd");
+    expect(text).toContain("\u05e1\u05da \u05d4\u05db\u05dc 1,250.00");
+    expect(text).toContain("\u05d8\u05dc\u05e4\u05d5\u05df: 03-5551234");
+  }, 120_000);
+});
+
 describe("document pipeline options", () => {
   test("is off by default and says how to turn it on", async () => {
     const service = new PaddleOcrService();

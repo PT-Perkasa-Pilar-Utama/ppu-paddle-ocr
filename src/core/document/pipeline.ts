@@ -20,7 +20,6 @@ import { assembleBlocks, moveBlock } from "./assemble.js";
 import { labelPageNumbers } from "./furniture.js";
 import { shareInside } from "./geometry.js";
 import { blocksToMarkdown } from "./markdown.js";
-import { toReadingOrder } from "./rtl.js";
 import { findTextTables, withTextTables } from "./text-table.js";
 import { contradictsKnownText } from "./plain-formula.js";
 import type { DocumentItem, DocumentResult } from "./types.js";
@@ -235,8 +234,8 @@ export class DocumentPipeline {
       ? { alternateCrops: (crops) => lines.alternates(crops) }
       : {};
     const read = await source.read(this.hideBoxes(canvas, formulaBoxes), known, hooks);
-    // Only OCR text: known text, such as a PDF's, is already in reading order.
-    return [...known, ...read.map((item) => ({ ...item, text: toReadingOrder(item.text) }))];
+    // The service puts OCR text in reading order. Known text, such as a PDF's, is already.
+    return [...known, ...read];
   }
 
   /**

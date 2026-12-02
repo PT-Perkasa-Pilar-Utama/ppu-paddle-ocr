@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
-import type {
-  BaseRecognitionService,
-  RecognitionHooks,
-  RecognitionResult,
-} from "../base-recognition.service.js";
+import type { Box } from "../../interface.js";
+import type { RecognitionHooks, RecognitionResult } from "../base-recognition.service.js";
 import type { CoreCanvas } from "../platform.js";
 import { intersectionOverUnion } from "./geometry.js";
 
@@ -14,8 +11,14 @@ const SAME_TEXT_IOU = 0.5;
 
 const LETTER_MARK_OR_DIGIT = /[\p{L}\p{M}\p{N}]/gu;
 
-/** A recognizer for another script, with the dictionary it decodes with. */
-export type ScriptReader = { recognizer: BaseRecognitionService; dictionary: string[] };
+/** Reads boxes in another script, each reading in reading order. */
+export type ScriptReader = {
+  read: (
+    canvas: CoreCanvas,
+    boxes: readonly Box[],
+    hooks: RecognitionHooks
+  ) => Promise<RecognitionResult[]>;
+};
 
 function contentLength(text: string): number {
   return text.match(LETTER_MARK_OR_DIGIT)?.length ?? 0;
@@ -60,17 +63,7 @@ export async function readWithScripts(
   if (items.length === 0) return [];
   const boxes = items.map((item) => item.box);
   const others: RecognitionResult[] = [];
-  for (const { recognizer, dictionary } of readers) {
-    const read = await recognizer.run(
-      canvas,
-      boxes,
-      dictionary,
-      "per-box",
-      { minimumConfidence: 0 },
-      hooks
-    );
-    others.push(...read);
-  }
+  for (const reader of readers) others.push(...(await reader.read(canvas, boxes, hooks)));
 
   return items.map((item) => {
     const same = others.filter(

@@ -67,6 +67,21 @@ export const ACCURATE_TABLE_MODEL: AccurateTableModelUrls = {
   cells: `${MODEL_BASE_URL}/table/RT-DETR-L_wireless_table_cell_det_official.onnx`,
 };
 
+/** The files of the Hebrew reader. */
+export type HebrewModelUrls = Readonly<{ encoder: string; step: string; characters: string }>;
+
+/**
+ * Hebrew, with `document.scripts: ["hebrew"]`: light-svtrv2small from
+ * Rivok/paddleocr-hebrew (about 55 MB, Apache-2.0, fine-tuned from
+ * PaddleOCR). It reads a line one character at a time (NRTR), and its output
+ * is in reading order. Its CTC model dropped digits in tests, so it is not used.
+ */
+export const HEBREW_MODEL: HebrewModelUrls = {
+  encoder: `${MODEL_BASE_URL}/recognition/hebrew/light-svtrv2small_nrtr_encoder.onnx`,
+  step: `${MODEL_BASE_URL}/recognition/hebrew/light-svtrv2small_nrtr_decstep.onnx`,
+  characters: `${DICT_BASE_URL}/recognition/hebrew/charset_v2f.txt`,
+};
+
 /** The files of a formula model. */
 export type FormulaModelUrls = Readonly<{ encoder: string; decoder: string; tokenizer: string }>;
 

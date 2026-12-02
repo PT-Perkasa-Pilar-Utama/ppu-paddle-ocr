@@ -443,6 +443,9 @@ export type DocumentStageOptions = {
   formulas?: boolean;
 };
 
+/** A preset, or `"hebrew"` for the Hebrew reader (about 55 MB). */
+export type DocumentScript = ModelPreset | "hebrew";
+
 /**
  * Controls the document pipeline behind `recognizeDocument()`, which returns
  * layout blocks and Markdown. It does not change `recognize()` or `detect()`.
@@ -471,12 +474,12 @@ export type DocumentOptions = Omit<DocumentStageOptions, "tables"> & {
 
   /**
    * Presets whose recognizers also read the page, for text in scripts the main
-   * model lacks, such as `["v5-thai-mobile"]`. Each line keeps its best
-   * reading, judged by confidence and length. Each preset loads one more
-   * model, and reads every line.
+   * model lacks, such as `["v5-thai-mobile"]`, or `"hebrew"` for Hebrew. Each
+   * line keeps its best reading, judged by confidence and length. Each entry
+   * loads one more model, and reads every line.
    * @default []
    */
-  scripts?: ModelPreset[];
+  scripts?: DocumentScript[];
 };
 
 /**
