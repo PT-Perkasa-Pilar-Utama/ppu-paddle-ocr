@@ -12,6 +12,7 @@ import { withHeadingLevels } from "./headings.js";
 import { tableHtml } from "./markdown.js";
 import { toPhrases } from "./phrases.js";
 import { plainFormula } from "./plain-formula.js";
+import { orderLine } from "./rtl.js";
 import type { DocumentBlock, DocumentItem, TableCell } from "./types.js";
 
 /** Text belongs to a region when at least this share of its box is inside. */
@@ -27,11 +28,11 @@ function byPosition(a: { box: Box }, b: { box: Box }): number {
   return a.box.y - b.box.y || a.box.x - b.box.x;
 }
 
-/** Group items into lines. The grouping expects them from top to bottom. */
+/** Group items into lines, each in reading order. The grouping expects them from the top. */
 export function toLines(items: readonly DocumentItem[]): DocumentItem[][] {
   const byResult = new Map<RecognitionResult, DocumentItem>(items.map((item) => [item, item]));
   return groupResultsByLine([...items].sort(byPosition)).lines.map((line) =>
-    line.flatMap((result) => byResult.get(result) ?? [])
+    orderLine(line.flatMap((result) => byResult.get(result) ?? []))
   );
 }
 

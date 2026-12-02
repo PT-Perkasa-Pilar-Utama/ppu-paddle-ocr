@@ -470,9 +470,10 @@ export type DocumentOptions = Omit<DocumentStageOptions, "tables"> & {
   enabled?: boolean;
 
   /**
-   * Presets whose recognizers read uncertain text again, for pages that mix
-   * scripts, such as `["v5-thai-mobile"]`. The most confident reading wins.
-   * Each preset loads one more recognition model.
+   * Presets whose recognizers also read the page, for text in scripts the main
+   * model lacks, such as `["v5-thai-mobile"]`. Each line keeps its best
+   * reading, judged by confidence and length. Each preset loads one more
+   * model, and reads every line.
    * @default []
    */
   scripts?: ModelPreset[];

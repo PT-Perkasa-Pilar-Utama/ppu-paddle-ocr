@@ -23,7 +23,7 @@ import { holdsCentre } from "./geometry.js";
 import { knownTextMatches, linesToCheck } from "./known-text.js";
 import type { LoadedDocument } from "./load.js";
 import { loadDocument } from "./load.js";
-import { rereadUncertain } from "./script-fallback.js";
+import { readWithScripts } from "./script-choice.js";
 import type { DocumentPageResult, DocumentResult } from "./types.js";
 
 /** An upright page as raw pixels, such as a rendered PDF page. */
@@ -213,8 +213,8 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     if (scripts.length === 0) {
       return recognitor.run(canvas, boxes, dictionary, "per-box", undefined, hooks);
     }
-    // Noise is dropped after the second reading: text in a script the main
-    // model lacks can read as noise the first time.
+    // Noise is dropped after every script has been read: text in a script the
+    // main model lacks can look like noise to it.
     const first = await recognitor.run(
       canvas,
       boxes,
@@ -223,9 +223,9 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
       { minimumConfidence: 0 },
       hooks
     );
-    const reread = await rereadUncertain(canvas, first, scripts, hooks);
+    const best = await readWithScripts(canvas, first, scripts, hooks);
     return dropNoise(
-      reread,
+      best,
       recognition?.minimumConfidence ?? DEFAULT_RECOGNITION_OPTIONS.minimumConfidence ?? 0
     );
   }

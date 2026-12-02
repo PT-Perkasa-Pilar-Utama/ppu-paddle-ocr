@@ -27,7 +27,7 @@ import { TableCellDetector } from "../table/cell-detector.js";
 import type { TableReader } from "../table/table.service.js";
 import { SLANET_SIZE, SLANEXT_SIZE, TableService } from "../table/table.service.js";
 import { DocumentPipeline } from "./pipeline.js";
-import type { ScriptReader } from "./script-fallback.js";
+import type { ScriptReader } from "./script-choice.js";
 
 /** Everything the document pipeline loaded, and how to release it. */
 export type LoadedDocument = {
