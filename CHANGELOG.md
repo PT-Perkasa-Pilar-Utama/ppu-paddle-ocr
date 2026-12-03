@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Stages: page orientation, unwarping (when enabled), layout, formulas,
     upside-down lines, and tables. All but layout can be turned off, in the
     constructor or per call.
+  - Tilted pages are straightened (`document.deskew`), headings get levels,
+    and algorithm regions become code blocks. `recognizePdf()` finds headers
+    and footers that repeat across pages.
   - `batchRecognizeDocument()` and `batchRecognizeDocumentStream()` take the
     same controls as the `batchRecognize` methods, and `ocrDocument()` is the
     one-shot helper. `recognizeDocumentPage()` takes raw pixels and known text.
@@ -60,8 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Detection:** on a page set in vertical lines, each column was padded by
   its height on every side, so it covered the columns beside it and read as
   nothing. On a page where three or more tall boxes hold most of the text,
-  they are now padded by their width. Pages of horizontal text get the same boxes as
-  before.
+  they are now padded by their width. Pages of horizontal text get the same
+  boxes as before.
 
 ## [6.7.1] - 2026-11-12
 
