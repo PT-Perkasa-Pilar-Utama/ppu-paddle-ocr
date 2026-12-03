@@ -4,8 +4,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { AccurateTableService, combineCells } from "../src/core/table/accurate-table.service.js";
-import { decodeCellBoxes } from "../src/core/table/cell-detector.js";
+import { decodeCellBoxes, TableCellDetector } from "../src/core/table/cell-detector.js";
 import type { TableCellSlot, TableStructure } from "../src/core/table/structure.js";
+import type { InferenceSession } from "onnxruntime-common";
 import type { Box } from "../src/interface.js";
 import { ACCURATE_TABLE_MODEL, DOCUMENT_MODEL_URLS } from "../src/model-catalogue.js";
 import { NodePlatformProvider } from "../src/processor/platform.node.js";
@@ -92,6 +93,30 @@ describe("table cell detection", () => {
       "expected [cells, 6]"
     );
   });
+});
+
+test("cells are found in the region and placed on the page", async () => {
+  const platform = new NodePlatformProvider();
+  const seen: number[] = [];
+  // Stands in for the 129 MB model: one sure cell, in pixels of the region.
+  const session = {
+    outputNames: ["rows"],
+    run: async (feeds: Record<string, { data: Float32Array }>) => {
+      seen.push(...feeds.scale_factor.data);
+      const rows = Float32Array.of(0, 0.9, 10, 10, 60, 40);
+      return { rows: new platform.ort.Tensor("float32", rows, [1, 6]) };
+    },
+  } as unknown as InferenceSession;
+
+  const region = { x: 100, y: 50, width: 200, height: 100 };
+  const cells = await new TableCellDetector(platform, session).run(
+    platform.createCanvas(400, 300),
+    region
+  );
+  expect(cells).toEqual([{ x: 110, y: 60, width: 50, height: 30 }]);
+  // The model maps its boxes back to the region with this: height scale first.
+  // A float32 tensor holds them, so 6.4 is 6.4000001.
+  expect(seen.map((value) => Math.round(value * 1000) / 1000)).toEqual([6.4, 3.2]);
 });
 
 test("the default downloads do not include the larger table models", () => {
