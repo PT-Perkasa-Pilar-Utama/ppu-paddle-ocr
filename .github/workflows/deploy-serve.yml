@@ -57,10 +57,21 @@ jobs:
           load: true
           tags: ppu-paddle-ocr-serve:fat
 
-      # Shows the API versions the runner's Docker accepts, for when slim fails.
-      - name: Show the Docker API range
+      # slim 1.40.11 always asks for Docker API 1.33 (DOCKER_API_VERSION does
+      # not change it), and the runner's Docker accepts 1.40 at the lowest.
+      # Lower the daemon's minimum, restart it, and check that it took.
+      - name: Let slim's Docker API version in
         if: steps.published.outputs.skip != 'true'
-        run: docker version --format 'client {{.Client.APIVersion}}, server {{.Server.APIVersion}}, server minimum {{.Server.MinAPIVersion}}'
+        run: |
+          sudo mkdir -p /etc/systemd/system/docker.service.d
+          printf '[Service]\nEnvironment=DOCKER_MIN_API_VERSION=1.24\n' \
+            | sudo tee /etc/systemd/system/docker.service.d/min-api-version.conf
+          sudo systemctl daemon-reload
+          sudo systemctl restart docker
+          minimum=$(docker version --format '{{.Server.MinAPIVersion}}')
+          echo "server minimum API version: $minimum"
+          test "$minimum" = "1.24"
+          docker image inspect ppu-paddle-ocr-serve:fat --format 'fat image kept: {{.Id}}'
 
       # The container boots and warms models during profiling, so docker-slim
       # observes the native onnxruntime / OpenCV-wasm / Bun files actually used.
@@ -69,9 +80,6 @@ jobs:
         if: steps.published.outputs.skip != 'true'
         uses: kitabisa/docker-slim-action@6a9a64eaf0c08b1251c148514dd70be1495bff12 # v1.2.0
         env:
-          # slim 1.40.11 asks for Docker API 1.33, which the runner's Docker
-          # (minimum 1.40 since Docker 29.3) refuses. Pin a version both accept.
-          DOCKER_API_VERSION: "1.40"
           DSLIM_HTTP_PROBE: true
           DSLIM_HTTP_PROBE_CMD: "/health,/ready,/v1/models,/metrics"
           DSLIM_CONTINUE_AFTER: 20
