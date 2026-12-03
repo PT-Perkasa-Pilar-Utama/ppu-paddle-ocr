@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.8.0] - 2026-12-03
+
 ### Added
 
 - **Document pipeline.** `recognizeDocument()` returns a page's layout blocks in
@@ -45,14 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs with `DOCUMENT_ENABLED=true`. A PDF with more than `MAX_PDF_PAGES` pages
   (default 8) gets a 400. `GET /v1/models` reports `document.enabled`.
 
-### Fixed
-
-- **Detection:** on a page set in vertical lines, each column was padded by
-  its height on every side, so it covered the columns beside it and read as
-  nothing. On a page where three or more tall boxes hold most of the text,
-  they are now padded by their width. Pages of horizontal text get the same boxes as
-  before.
-
 ### Changed
 
 - **Docs:** the README "Document Unwarping" section is cut from nine
@@ -60,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pointers. The internals and the server details now live only in
   `docs/DESIGN.md` and `apps/serve/README.md`, and the measured accuracy
   table is removed.
+
+### Fixed
+
+- **Detection:** on a page set in vertical lines, each column was padded by
+  its height on every side, so it covered the columns beside it and read as
+  nothing. On a page where three or more tall boxes hold most of the text,
+  they are now padded by their width. Pages of horizontal text get the same boxes as
+  before.
 
 ## [6.7.1] - 2026-11-12
 
