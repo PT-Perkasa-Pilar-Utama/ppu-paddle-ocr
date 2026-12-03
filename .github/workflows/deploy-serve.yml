@@ -75,7 +75,9 @@ jobs:
 
       # The container boots and warms models during profiling, so docker-slim
       # observes the native onnxruntime / OpenCV-wasm / Bun files actually used.
-      # The prebaked model cache is force-kept via DSLIM_INCLUDE_PATH.
+      # The prebaked model cache is force-kept via DSLIM_INCLUDE_PATH, and so
+      # are the source and pdfium: PDF support loads on the first PDF, which
+      # the probe never sends, and 0.7.0 shipped without src/pdf and pdfium.
       - name: Slim the image
         if: steps.published.outputs.skip != 'true'
         uses: kitabisa/docker-slim-action@6a9a64eaf0c08b1251c148514dd70be1495bff12 # v1.2.0
@@ -83,7 +85,7 @@ jobs:
           DSLIM_HTTP_PROBE: true
           DSLIM_HTTP_PROBE_CMD: "/health,/ready,/v1/models,/metrics"
           DSLIM_CONTINUE_AFTER: 20
-          DSLIM_INCLUDE_PATH: /home/bun/.cache
+          DSLIM_INCLUDE_PATH: /home/bun/.cache,/app/src,/app/node_modules/@embedpdf
         with:
           target: ppu-paddle-ocr-serve:fat
           tag: "slim"
