@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **REST server image 0.7.1:** the `serve:0.7.0` image had no PDF support, so
+  `POST /v1/document` failed on every PDF. The image slimming step kept only
+  the files the server used during its health checks, and PDF support loads
+  on the first PDF. It now keeps the source and pdfium.
+
 ## [6.8.0] - 2026-12-03
 
 ### Added
