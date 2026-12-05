@@ -2,14 +2,16 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import { describe, expect, test } from "bun:test";
+import type { InferenceSession } from "onnxruntime-common";
 
-import { decodeLayout, LAYOUT_LABELS } from "../src/core/layout/layout.service.js";
+import { decodeLayout, LAYOUT_LABELS, LayoutService } from "../src/core/layout/layout.service.js";
 import {
   DOCUMENT_MODEL_URLS,
   LAYOUT_MODEL_URL,
   LAYOUT_V4_MODEL_URL,
 } from "../src/model-catalogue.js";
 import { readingOrder } from "../src/core/layout/reading-order.js";
+import { NodePlatformProvider } from "../src/processor/platform.node.js";
 
 /** A size x size matrix of `fill`, with the given entries set. */
 const matrix = (size: number, fill: number, entries: [number, number, number][] = []) => {
@@ -37,6 +39,16 @@ describe("PP-DocLayoutV4 reading order", () => {
       [2, 1, 3],
     ]);
     expect(readingOrder([0, 1, 2], relative, matrix(3, -5))).toEqual([0, 2, 1]);
+  });
+
+  test("lets the relation scores decide a fork", () => {
+    // 0 comes before 1 and before 2; the scores put 2 before 1.
+    const roor = matrix(3, -5, [
+      [0, 1, 4],
+      [0, 2, 4],
+    ]);
+    const relative = matrix(3, -3, [[2, 1, 3]]);
+    expect(readingOrder([0, 1, 2], relative, roor)).toEqual([0, 2, 1]);
   });
 
   test("gives one rank to a query kept under two labels", () => {
@@ -84,6 +96,82 @@ describe("layout decoding with PP-DocLayoutV4", () => {
     const rows = { data: new Float32Array(10), dims: [1, 10] };
     expect(() => decodeLayout({ kind: "ranked", rows }, { width: 100, height: 100 })).toThrow(
       "PP-DocLayoutV2, V3 or V4"
+    );
+  });
+});
+
+describe("layout service with a PP-DocLayoutV4 session", () => {
+  const platform = new NodePlatformProvider();
+  const { Tensor } = platform.ort;
+  const text = LAYOUT_LABELS.indexOf("text");
+  const names = ["rows", "count", "queries", "relative", "roor", "warp"];
+
+  /** A session with V4's six outputs that returns `outputs` for any page. */
+  const v4Session = (outputs: Record<string, InferenceSession.OnnxValueMapType[string]>) =>
+    // SAFETY: runPaddleDetector reads only these two members of a session.
+    ({
+      outputNames: names,
+      run: async (_feeds: unknown, fetches: string[]) =>
+        Object.fromEntries(fetches.map((name) => [name, outputs[name]])),
+    }) as unknown as InferenceSession;
+
+  const square = (data: Float32Array, size: number) => new Tensor("float32", data, [1, size, size]);
+  // A new tensor per run, because the service disposes the outputs it reads.
+  const rows = () =>
+    new Tensor(
+      "float32",
+      Float32Array.from(
+        [
+          [text, 0.9, 10, 60, 90, 60, 90, 90, 10, 90],
+          [text, 0.9, 10, 10, 90, 10, 90, 40, 10, 40],
+        ].flat()
+      ),
+      [2, 10]
+    );
+  // Query 3 (the upper region) comes before query 1.
+  const roor = matrix(4, -5, [[3, 1, 4]]);
+
+  test("orders the regions with the int64 queries and order matrices", async () => {
+    const service = new LayoutService(
+      platform,
+      v4Session({
+        rows: rows(),
+        queries: new Tensor("int64", BigInt64Array.of(1n, 3n), [1, 2]),
+        relative: square(matrix(4, 0).data, 4),
+        roor: square(roor.data, 4),
+      })
+    );
+    const regions = await service.run(platform.createCanvas(100, 100));
+    expect(regions.map((region) => region.box.y)).toEqual([10, 60]);
+  });
+
+  test("rejects an order matrix that is not square", async () => {
+    const service = new LayoutService(
+      platform,
+      v4Session({
+        rows: rows(),
+        queries: new Tensor("int64", BigInt64Array.of(1n, 3n), [1, 2]),
+        relative: new Tensor("float32", new Float32Array(8), [1, 2, 4]),
+        roor: square(roor.data, 4),
+      })
+    );
+    await expect(service.run(platform.createCanvas(100, 100))).rejects.toThrow(
+      "order matrix of [1,2,4]"
+    );
+  });
+
+  test("rejects an order output that is not a number tensor", async () => {
+    const service = new LayoutService(
+      platform,
+      v4Session({
+        rows: rows(),
+        queries: new Tensor("string", ["a", "b"], [1, 2]),
+        relative: square(matrix(4, 0).data, 4),
+        roor: square(roor.data, 4),
+      })
+    );
+    await expect(service.run(platform.createCanvas(100, 100))).rejects.toThrow(
+      'output "queries" is missing or not a number tensor'
     );
   });
 });
