@@ -79,7 +79,10 @@ describe("layout decoding", () => {
       [text, 0.7, 20, 65, 50, 80, 4],
       [text, 0.3, 0, 0, 5, 5, 0],
     ];
-    const regions = decodeLayout({ data: Float32Array.from(rows.flat()), dims: [5, 7] }, image);
+    const regions = decodeLayout(
+      { kind: "ranked", rows: { data: Float32Array.from(rows.flat()), dims: [5, 7] } },
+      image
+    );
 
     expect(regions.map((r) => [r.label, r.box])).toEqual([
       ["table", box(10, 10, 80, 30)],
@@ -88,9 +91,9 @@ describe("layout decoding", () => {
   });
 
   test("rejects a model without a reading order", () => {
-    expect(() => decodeLayout({ data: new Float32Array(6), dims: [1, 6] }, image)).toThrow(
-      "PP-DocLayoutV2 or V3"
-    );
+    expect(() =>
+      decodeLayout({ kind: "ranked", rows: { data: new Float32Array(6), dims: [1, 6] } }, image)
+    ).toThrow("PP-DocLayoutV2, V3 or V4");
   });
 });
 
