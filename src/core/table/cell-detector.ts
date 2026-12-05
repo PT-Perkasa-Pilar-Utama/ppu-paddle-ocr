@@ -45,7 +45,7 @@ export class TableCellDetector {
 
   /** Boxes of the cells in `region`, in the pixels of `canvas`. */
   public async run(canvas: CoreCanvas, region: Box): Promise<Box[]> {
-    const output = await runPaddleDetector(
+    const { rows } = await runPaddleDetector(
       this.platform,
       this.session,
       canvas,
@@ -53,7 +53,7 @@ export class TableCellDetector {
       INPUT_SIZE,
       "Table cell"
     );
-    return decodeCellBoxes(output).map((box) => ({
+    return decodeCellBoxes(rows).map((box) => ({
       ...box,
       x: box.x + region.x,
       y: box.y + region.y,

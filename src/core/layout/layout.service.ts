@@ -5,8 +5,11 @@ import type { InferenceSession } from "onnxruntime-common";
 import type { Box } from "../../interface.js";
 import { clipBox, intersectionOverUnion, shareInside } from "../document/geometry.js";
 import type { FloatOutput } from "../document/image-tensor.js";
+import type { NumberOutput } from "../document/paddle-detector.js";
 import { runPaddleDetector } from "../document/paddle-detector.js";
 import type { CoreCanvas, PlatformProvider } from "../platform.js";
+import type { RelationMatrix } from "./reading-order.js";
+import { readingOrder } from "./reading-order.js";
 
 /** PP-DocLayout's classes, in the order of the model's class ids. */
 export const LAYOUT_LABELS = [
@@ -55,32 +58,94 @@ const MIN_SCORE = 0.5;
 const CONTAINED_SHARE = 0.6;
 /** Two regions of any label are the same region above this overlap. */
 const DUPLICATE_IOU = 0.8;
-/** Class, score, four corners and the reading-order rank; PP-DocLayoutV2 adds an eighth column. */
-const MIN_COLUMNS = 7;
+/** PP-DocLayoutV2 and V3: class, score, box corners and the reading-order rank (V2 adds a column). */
+const RANKED_COLUMNS = 7;
+/** PP-DocLayoutV4: class, score and four corner points, with the order decoded separately. */
+const QUAD_COLUMNS = 10;
+/** PP-DocLayoutV4's outputs after the rows and their count: query index, then the two order matrices. */
+const QUAD_ORDER_OUTPUTS = [2, 3, 4];
+
+/** A layout model's output, in the format of its generation. */
+export type LayoutOutput =
+  | { kind: "ranked"; rows: FloatOutput }
+  | {
+      kind: "quads";
+      rows: FloatOutput;
+      /** The model query of each row. */
+      queries: readonly number[];
+      relative: RelationMatrix;
+      roor: RelationMatrix;
+    };
+
+/** One row of a layout model: its class id, score and box. */
+type LayoutRow = { id: number; score: number; box: Box };
+
+/** A row's class, score and box, read from its corner points. */
+function readRow(row: Float32Array, points: number): LayoutRow {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let p = 0; p < points; p++) {
+    xs.push(row[2 + 2 * p]);
+    ys.push(row[3 + 2 * p]);
+  }
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  const box = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+  return { id: row[0], score: row[1], box };
+}
 
 /** Turn the model's rows into regions in reading order, without duplicates. */
 export function decodeLayout(
-  output: FloatOutput,
+  output: LayoutOutput,
   image: { width: number; height: number }
 ): LayoutRegion[] {
-  const [rows = 0, columns = 0] = output.dims;
-  if (output.dims.length !== 2 || columns < MIN_COLUMNS) {
+  const { rows } = output;
+  const [count = 0, columns = 0] = rows.dims;
+  const wanted = output.kind === "ranked" ? RANKED_COLUMNS : QUAD_COLUMNS;
+  // Only V2's eighth column may follow the rank: a ten-column V4 row read as
+  // ranked would take a corner coordinate for its rank.
+  const fits =
+    output.kind === "ranked" ? columns === wanted || columns === wanted + 1 : columns === wanted;
+  if (rows.dims.length !== 2 || !fits) {
     throw new Error(
-      `Layout model returned [${output.dims}], expected [regions, ${MIN_COLUMNS} or more]. Use PP-DocLayoutV2 or V3.`
+      `Layout model returned [${rows.dims}], expected [regions, ${wanted}]. Use PP-DocLayoutV2, V3 or V4.`
     );
   }
 
-  const ranked: { region: LayoutRegion; rank: number }[] = [];
-  for (let at = 0; at < rows * columns; at += columns) {
-    const [id, score, x1, y1, x2, y2, rank] = output.data.subarray(at, at + MIN_COLUMNS);
+  const kept: { region: LayoutRegion; at: number }[] = [];
+  for (let at = 0; at < count; at++) {
+    const row = rows.data.subarray(at * columns, at * columns + columns);
+    // A ranked row has two corner points, a quad row four.
+    const { id, score, box } = readRow(row, output.kind === "ranked" ? 2 : 4);
     if (score < MIN_SCORE) continue;
     const label = LAYOUT_LABELS[Math.round(id)];
     if (label === undefined) throw new Error(`Layout model returned unknown class ${id}.`);
-    const box = clipBox({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 }, image);
-    if (box) ranked.push({ region: { label, box, score }, rank });
+    const clipped = clipBox(box, image);
+    if (clipped) kept.push({ region: { label, box: clipped, score }, at });
   }
+
+  const ranks =
+    output.kind === "ranked"
+      ? kept.map(({ at }) => rows.data[at * columns + 6])
+      : readingOrder(
+          kept.map(({ at }) => output.queries[at]),
+          output.relative,
+          output.roor
+        );
+  const ranked = kept.map(({ region }, i) => ({ region, rank: ranks[i] }));
   ranked.sort((a, b) => a.rank - b.rank);
   return dropDuplicates(ranked.map((entry) => entry.region));
+}
+
+/** A square matrix from an output of shape [1, n, n]. */
+function relationMatrix(output: NumberOutput): RelationMatrix {
+  const size = output.dims.at(-1) ?? 0;
+  if (!(output.data instanceof Float32Array) || output.dims.at(-2) !== size) {
+    throw new Error(
+      `Layout model returned an order matrix of [${output.dims}], expected [1, n, n].`
+    );
+  }
+  return { data: output.data, size };
 }
 
 function dropDuplicates(regions: readonly LayoutRegion[]): LayoutRegion[] {
@@ -112,14 +177,28 @@ export class LayoutService {
   public async run(canvas: CoreCanvas): Promise<LayoutRegion[]> {
     const { width, height } = canvas;
     const whole = { x: 0, y: 0, width, height };
-    const output = await runPaddleDetector(
+    // V4 has six outputs; V2 and V3 have their order in the rows.
+    const quads = this.session.outputNames.length >= 6;
+    const { rows, others } = await runPaddleDetector(
       this.platform,
       this.session,
       canvas,
       whole,
       INPUT_SIZE,
-      "Layout"
+      "Layout",
+      quads ? QUAD_ORDER_OUTPUTS : []
     );
+    const [queries, relative, roor] = others;
+    const output: LayoutOutput =
+      queries && relative && roor
+        ? {
+            kind: "quads",
+            rows,
+            queries: Array.from(queries.data, Number),
+            relative: relationMatrix(relative),
+            roor: relationMatrix(roor),
+          }
+        : { kind: "ranked", rows };
     return decodeLayout(output, { width, height });
   }
 }
