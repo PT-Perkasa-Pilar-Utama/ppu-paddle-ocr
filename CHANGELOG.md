@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **PP-DocLayoutV4 as a layout option:** `model: { layout: LAYOUT_V4_MODEL_URL }`
-  loads it (about 137 MB). Its four-point regions are read as boxes, and its
+  loads it (about 134 MB). Its four-point regions are read as boxes, and its
   reading order is decoded from its two relation matrices as PaddleX v3.8.0
   does. PP-DocLayoutV3 stays the default: on 20 benchmark table pages not
   used for tuning, our table stage passed 81 of 105 checks with V4 against
