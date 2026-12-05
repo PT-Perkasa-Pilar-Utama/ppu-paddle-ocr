@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.9.0] - 2026-12-05
+
 ### Added
 
 - **PP-DocLayoutV4 as a layout option:** `model: { layout: LAYOUT_V4_MODEL_URL }`
