@@ -4,6 +4,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeLayout, LAYOUT_LABELS } from "../src/core/layout/layout.service.js";
+import {
+  DOCUMENT_MODEL_URLS,
+  LAYOUT_MODEL_URL,
+  LAYOUT_V4_MODEL_URL,
+} from "../src/model-catalogue.js";
 import { readingOrder } from "../src/core/layout/reading-order.js";
 
 /** A size x size matrix of `fill`, with the given entries set. */
@@ -81,4 +86,9 @@ describe("layout decoding with PP-DocLayoutV4", () => {
       "PP-DocLayoutV2, V3 or V4"
     );
   });
+});
+
+test("V4 is an option: the default and its downloads stay with V3", () => {
+  expect(DOCUMENT_MODEL_URLS).toContain(LAYOUT_MODEL_URL);
+  expect(DOCUMENT_MODEL_URLS).not.toContain(LAYOUT_V4_MODEL_URL);
 });

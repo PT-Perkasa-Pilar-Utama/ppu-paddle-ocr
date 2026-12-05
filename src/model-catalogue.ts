@@ -40,6 +40,14 @@ export const UNWARPING_MODEL_URL: string = `${MODEL_BASE_URL}/correction/UVDoc_g
 /** Page layout and reading order: PP-DocLayoutV3 (about 130 MB). */
 export const LAYOUT_MODEL_URL: string = `${MODEL_BASE_URL}/layout/PP-DocLayoutV3.onnx`;
 
+/**
+ * PP-DocLayoutV4 (about 137 MB), for `model: { layout: LAYOUT_V4_MODEL_URL }`.
+ * It finds titles and headers better and gives four-point regions, but on 20
+ * benchmark table pages not used for tuning our table stage passed 81 of 105
+ * checks with it against 87 with V3, so V3 stays the default.
+ */
+export const LAYOUT_V4_MODEL_URL: string = `${MODEL_BASE_URL}/layout/PP-DocLayoutV4.onnx`;
+
 /** Page orientation (0, 90, 180 or 270 degrees): PP-LCNet_x1_0_doc_ori (about 7 MB). */
 export const PAGE_ORIENTATION_MODEL_URL: string = `${MODEL_BASE_URL}/correction/PP-LCNet_x1_0_doc_ori.onnx`;
 

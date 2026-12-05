@@ -64,7 +64,7 @@ export type ModelPathOptions = {
    */
   unwarping?: ArrayBuffer | string;
 
-  /** Layout model: PP-DocLayoutV3 (default) or V2. Document pipeline only, as are all below. */
+  /** Layout model: PP-DocLayoutV3 (default), V4 (`LAYOUT_V4_MODEL_URL`) or V2. Document pipeline only, as are all below. */
   layout?: ArrayBuffer | string;
 
   /** Page orientation model (PP-LCNet doc_ori). */
