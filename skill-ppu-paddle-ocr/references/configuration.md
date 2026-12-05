@@ -193,7 +193,7 @@ Controls `recognizeDocument()`. It does not affect `recognize()` or `detect()`.
 | `formulas`            | `boolean`               | `true`  | Read formulas as LaTeX (118 MB)                                         |
 | `scripts`             | `DocumentScript[]`      | `[]`    | Presets, or `"hebrew"`, that also read every line (one model per entry) |
 
-Per call, `RecognizeDocumentOptions` takes the four stage switches, `includeFurniture` (default `false`), and `unwarp`. Model overrides in `model`: `layout`, `orientation`, `textlineOrientation`, `table`, `accurateTable`, `tableCells`, `formulaEncoder`, `formulaDecoder`, and `formulaTokenizer`.
+Per call, `RecognizeDocumentOptions` takes the four stage switches, `includeFurniture` (default `false`), and `unwarp`. Model overrides in `model`: `layout`, `orientation`, `textlineOrientation`, `table`, `accurateTable`, `tableCells`, `formulaEncoder`, `formulaDecoder`, and `formulaTokenizer`. `layout: LAYOUT_V4_MODEL_URL` picks PP-DocLayoutV4 (137 MB); V3 stays the default because tables scored lower with V4.
 
 ## `RecognizeOptions` (per-call)
 
