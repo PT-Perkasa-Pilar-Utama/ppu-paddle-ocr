@@ -530,47 +530,40 @@ processor.destroy();
 
 ### Document Correction (Rotated or Warped Pages)
 
-`recognize()` loads no orientation models, because most inputs do not need them. The opt-in [Document Pipeline](#document-pipeline) turns rotated pages and upside-down lines by itself. To correct rotated scans (90/180/270) before `recognize()`, compose with [ppu-doc-correction](https://github.com/PT-Perkasa-Pilar-Utama/ppu-doc-correction), which provides exactly those models as independent, lazy-loading services:
+`recognize()` does not turn rotated pages. Use the [Document Pipeline](#document-pipeline), or run [ppu-doc-correction](https://github.com/PT-Perkasa-Pilar-Utama/ppu-doc-correction) first:
 
 ```ts
 import { DocOrientService } from "ppu-doc-correction";
 
 const orient = new DocOrientService();
-const { orientation, correctedImage } = await orient.run(imageBuffer);
-// feed correctedImage to service.recognize() - upside-down scans now read correctly
+const { correctedImage } = await orient.run(imageBuffer);
+await service.recognize(correctedImage);
 ```
 
-To flatten curled, folded, or tilted pages, use the built-in [Document Unwarping](#document-unwarping) stage. `DeskewService` from [ppu-ocv](https://github.com/PT-Perkasa-Pilar-Utama/ppu-ocv) handles small-angle tilt. Individual vertical text lines need none of this: `recognition.rotateVerticalCrops` (on by default) rotates tall crops before recognition at zero model cost.
+For curled or folded pages, use [Document Unwarping](#document-unwarping). For a small tilt, use `DeskewService` from [ppu-ocv](https://github.com/PT-Perkasa-Pilar-Utama/ppu-ocv).
 
 ## Document Unwarping
 
-Unwarping flattens a photo of a curled, folded, or tilted page before detection. It is off by default because it loads one more model (about 30 MB, downloaded once) and adds about 300 ms per image on an Apple Silicon CPU. Turn it on for camera photos of paper that is not flat.
+Unwarping flattens a photo of a curled, folded, or tilted page before detection. It is off by default and adds one model (about 30 MB) and about 300 ms per image.
 
 ```ts
 const service = new PaddleOcrService({ unwarping: { enabled: true } });
-await service.initialize(); // also loads the unwarping model
+await service.initialize();
 
 const result = await service.recognize("/abs/path/curled-receipt.jpg");
 await service.recognize(flatScan, { unwarp: false }); // skip for one call
+const flattened = await service.unwarp(photo); // the flattened page
 ```
 
-Boxes stay in the coordinates of the image you passed in, and the stage skips itself when the page is already flat. `unwarp: true` on a service built without `unwarping.enabled` throws. To get the flattened page itself, call `service.unwarp(image)`; it returns `{ status: "unwarped", canvas, mapping }` or `{ status: "skipped", reason, canvas }`.
-
-```ts
-// custom model path, and Node/Bun pre-download for CI or Docker builds
-new PaddleOcrService({ unwarping: { enabled: true }, model: { unwarping: "./UVDoc_grid.onnx" } });
-await PaddleOcrService.downloadModels({ unwarping: true });
-```
-
-The model is PaddleOCR's UVDoc, exported to output its deformation grid; the stock `UVDoc.onnx` is rejected, and [`examples/export-unwarping-grid-onnx.py`](./examples/export-unwarping-grid-onnx.py) converts it. On the CLI, add `--unwarp`. On the [REST server](/apps/serve/README.md), set `UNWARPING_ENABLED=true`. The stage handles one page per photo. [docs/DESIGN.md](./docs/DESIGN.md#unwarping-stage) describes how it works.
+Boxes stay in the coordinates of your image. On the CLI, add `--unwarp`. On the [REST server](/apps/serve/README.md), set `UNWARPING_ENABLED=true`. To use your own model, set `model.unwarping`; [`examples/export-unwarping-grid-onnx.py`](./examples/export-unwarping-grid-onnx.py) converts a stock `UVDoc.onnx`.
 
 ## Document Pipeline
 
-`recognizeDocument()` reads a whole page: it returns layout blocks in reading order, and the page as Markdown. It is off by default, and it does not change `recognize()` or `detect()`.
+`recognizeDocument()` returns a page's blocks in reading order, and the page as Markdown. It is off by default.
 
 ```ts
 const service = new PaddleOcrService({ document: { enabled: true } });
-await service.initialize(); // also loads the document models (about 263 MB, cached on Node and Bun)
+await service.initialize(); // downloads about 263 MB once
 
 const page = await service.recognizeDocument(imageBuffer);
 console.log(page.markdown);
@@ -591,38 +584,31 @@ for (const block of page.blocks) {
 | Table rows, columns, and merged cells, as HTML  | SLANet_plus                 |   8 MB | `tables: false`              |
 | More accurate tables, with `tables: "accurate"` | SLANeXt_wired, RT-DETR-L    | 497 MB | off unless enabled           |
 
-Set a stage to `false` in the constructor to skip its download, or in a call to skip it for one page. Asking a call for a stage that was not loaded throws. On an Apple Silicon laptop, the test page (two columns, a table, and a formula) takes about 3 seconds on Node or Bun and about 9 to 14 seconds on WASM.
+Set a stage to `false` in the constructor to skip its download, or in a call to skip it for one page.
 
 ```ts
-// batch and stream take the same controls as batchRecognize()
 const pages = await service.batchRecognizeDocument(images, { concurrency: 1, settle: true });
 for await (const item of service.batchRecognizeDocumentStream(images)) console.log(item.index);
 
-// one page, no service to manage
-const { markdown } = await ocrDocument(imageBuffer, { document: { formulas: false } });
+const { markdown } = await ocrDocument(imageBuffer); // one page, no service
 
-// pages that mix scripts: each reader also reads every line, and each line keeps its best reading
 new PaddleOcrService({ document: { enabled: true, scripts: ["v5-arabic-mobile", "hebrew"] } });
 
-// fill the cache for CI or Docker builds (Node and Bun)
-await PaddleOcrService.downloadModels({ document: true });
+await PaddleOcrService.downloadModels({ document: true }); // fill the cache for CI or Docker
 ```
 
-- **Boxes** are in the coordinates of the image you passed in. `rotation` says how far the page was turned.
-- **Text outside every layout region** is kept, in blocks labelled `"unassigned"`.
-- **Page headers, footers, and page numbers** that layout finds stay out of `markdown` unless you set `includeFurniture: true`. They are always in `blocks` and `text`.
-- **Results are not cached**, unlike those of `recognize()`.
-- **Right-to-left text** (Arabic, Hebrew) is in reading order, and numbers and Latin words inside it keep their own order.
-- **Vertical text**, as in Japanese and Chinese, is read column by column from the right. The default models have no kana, so read Japanese with `model: MODEL_PRESETS["v5-mobile"]`.
-- **Tables without ruled lines** that layout misses are found from where their words sit.
+- **Boxes** are in the coordinates of your image. `rotation` says how far the page was turned.
+- **Headers, footers, and page numbers** stay out of `markdown` unless you set `includeFurniture: true`.
+- **Right-to-left and vertical text** come out in reading order. For Japanese, use `model: MODEL_PRESETS["v5-mobile"]`.
 - **PP-DocLayoutV4** (about 134 MB) is available with `model: { layout: LAYOUT_V4_MODEL_URL }`. PP-DocLayoutV3 stays the default.
-- **Hebrew** (`scripts: ["hebrew"]`, about 55 MB) uses the light-svtrv2small model of [Rivok/paddleocr-hebrew](https://huggingface.co/Rivok/paddleocr-hebrew) (Apache-2.0), which is fine-tuned from PaddleOCR. On 15 scans of old public-domain Hebrew books, its words matched the checked text with an F1 of 0.58, against 0.007 without it.
+- **Hebrew** (`scripts: ["hebrew"]`, about 55 MB) uses [Rivok/paddleocr-hebrew](https://huggingface.co/Rivok/paddleocr-hebrew) (Apache-2.0).
+- **Results are not cached**, unlike those of `recognize()`.
 
-**Limits.** Tables without ruled lines can lose columns: on the sample receipt, item names and prices share a cell. A detected text box that spans two cells goes to one of them. A formula longer than 256 tokens is read as plain text, because decoding slows down with length and blocks the thread (about 5 seconds at 256 tokens). There is no handwriting model, language model, chart reader, or seal-text model. pix2text-mfr is not a PaddleOCR model: Paddle publishes no ONNX formula model. Its model card says MIT. You can replace it with `model.formulaEncoder`, `model.formulaDecoder`, and `model.formulaTokenizer`.
+**Limits.** Tables without ruled lines can lose columns. A formula longer than 256 tokens comes out as plain text. There is no handwriting, chart, or seal-text model. The formula model, pix2text-mfr, is MIT-licensed; replace it with `model.formulaEncoder`, `model.formulaDecoder`, and `model.formulaTokenizer`.
 
 ### PDF Input
 
-`ppu-paddle-ocr/pdf` reads PDFs on Node, Bun, Deno, and the web. It needs Node 20.16 or later and one more package; React Native is not supported.
+`ppu-paddle-ocr/pdf` reads PDFs on Node 20.16 or later, Bun, Deno, and the web. It needs one more package:
 
 ```bash
 npm install @embedpdf/pdfium
@@ -637,7 +623,7 @@ for await (const page of recognizePdfStream(service, pdfBytes, { dpi: 150 })) {
 }
 ```
 
-The PDF's own text is used where it can be trusted, and OCR reads everything it does not cover, so a scan with a digital stamp keeps both. Hidden text (a scanner's own OCR), turned text, and fonts that do not map to Unicode are read with OCR. `source` is `"text-layer"` or `"ocr"`. Set `textLayer: "never"` to use OCR only, and `password` for an encrypted file. Pages render at `dpi` (default 200), and boxes are in those pixels. Browsers fetch pdfium from jsDelivr unless you pass `pdfiumWasm`.
+Each page uses the PDF's own text where it can, and OCR for the rest; `source` is `"text-layer"` or `"ocr"`. Set `textLayer: "never"` for OCR only, `password` for an encrypted file, and `dpi` for the render size (default 200). In browsers, pass `pdfiumWasm` to avoid loading pdfium from jsDelivr.
 
 ## Processing Engine
 
@@ -1251,16 +1237,16 @@ volume is bounded and known. A model URL you pass yourself is never rewritten.
 
 ### `DocumentOptions`
 
-| Property              |          Type           | Default | Description                                                                                                                |
-| :-------------------- | :---------------------: | :-----: | :------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`             |        `boolean`        | `false` | Load the document models during `initialize()`.                                                                            |
-| `orientation`         |        `boolean`        | `true`  | Turn sideways and upside-down pages upright. A page is turned upside down only when it reads better that way.              |
-| `textlineOrientation` |        `boolean`        | `true`  | Read lines that may be upside down both ways and keep the better reading.                                                  |
-| `tables`              | `boolean \| "accurate"` | `true`  | Read table structure. When off, tables are text. `"accurate"` adds two large models (497 MB), about 2 s per table on Node. |
-| `formulas`            |        `boolean`        | `true`  | Read formulas as LaTeX. When off, they go through text recognition.                                                        |
-| `scripts`             |   `DocumentScript[]`    |  `[]`   | Presets, or `"hebrew"`, that also read every line; each line keeps its best reading.                                       |
+| Property              |          Type           | Default | Description                                                 |
+| :-------------------- | :---------------------: | :-----: | :---------------------------------------------------------- |
+| `enabled`             |        `boolean`        | `false` | Load the document models during `initialize()`.             |
+| `orientation`         |        `boolean`        | `true`  | Turn sideways and upside-down pages upright.                |
+| `textlineOrientation` |        `boolean`        | `true`  | Read upside-down text lines.                                |
+| `tables`              | `boolean \| "accurate"` | `true`  | Read tables as HTML. `"accurate"` adds two models (497 MB). |
+| `formulas`            |        `boolean`        | `true`  | Read formulas as LaTeX.                                     |
+| `scripts`             |   `DocumentScript[]`    |  `[]`   | Extra readers for other scripts: presets, or `"hebrew"`.    |
 
-`recognizeDocument()` takes the four stage switches per call, plus `includeFurniture` and `unwarp`. The batch methods add the batch controls. See [Document Pipeline](#document-pipeline).
+`recognizeDocument()` also takes the four stage switches, `includeFurniture`, and `unwarp` per call.
 
 ## Benchmark
 
