@@ -84,6 +84,20 @@ describe("document hooks", () => {
     expect(asked).toEqual([{ sameFrame: true, regions: 3, formulas: formulasRead }]);
   });
 
+  test("a given line on a formula that was read is dropped, so the formula is not read twice", async () => {
+    const read: Box[][] = [];
+    const formulasRead: Box[] = [];
+    const display = REGIONS[2]?.box;
+    if (!display) throw new Error("no display formula");
+    const onFormula = { text: "x 2", confidence: 0.9, box: { ...display } };
+    const page = await pipeline(formulasRead).run(platform.createCanvas(400, 300), source(read), {
+      textLines: async () => [onFormula, { box: { ...display } }],
+    });
+
+    expect(read).toEqual([]);
+    expect(page.text).not.toContain("x 2");
+  });
+
   test("readFormula skips a formula region, which is then read as text", async () => {
     const formulasRead: Box[] = [];
     const seen: string[] = [];
