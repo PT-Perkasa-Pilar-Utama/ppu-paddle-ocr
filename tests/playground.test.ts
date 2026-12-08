@@ -53,4 +53,20 @@ describe("playground deployment", () => {
     expect(html).toContain('id="unwarp-canvas"');
     expect(html).toContain("UNWARP_SKIP_NOTES[unwarpOutcome.reason]");
   });
+
+  test("reads documents and PDFs on library builds that have the document pipeline", async () => {
+    const html = await Bun.file(resolve(playground, "index.html")).text();
+
+    expect(html).toContain('id="cfg-document"');
+    expect(html).toContain('accept="image/*,application/pdf,.pdf"');
+    expect(html).toContain("mod.PaddleOcrService.prototype.recognizeDocument");
+    expect(html).toContain("options.document = { enabled: true }");
+    expect(html).toContain("Object.assign(files, documentModelFiles())");
+    expect(html).toContain("pdf.recognizePdfStream(recognizer, bytes");
+    expect(html).toContain(
+      "https://cdn.jsdelivr.net/npm/@embedpdf/pdfium@2.15.1/dist/index.browser.js"
+    );
+    // Markdown is sanitized before the formulas go back in.
+    expect(html).toContain("DOMPurify.sanitize(marked.parse(text))");
+  });
 });

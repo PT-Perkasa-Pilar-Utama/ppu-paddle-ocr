@@ -846,6 +846,65 @@
       .unwarp-preview {
         margin: 0 0 0.75rem;
       }
+
+      .pdf-page-picker {
+        position: absolute;
+        top: 0.6rem;
+        right: 0.6rem;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.7rem;
+        color: var(--text-secondary);
+      }
+      .pdf-page-picker[hidden] {
+        display: none;
+      }
+      .pdf-page-picker select {
+        width: auto;
+        min-width: 4.5rem;
+      }
+
+      .markdown-preview {
+        font-size: 0.85rem;
+        line-height: 1.55;
+        color: var(--text-primary);
+        overflow-wrap: anywhere;
+      }
+      .markdown-preview table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        border-collapse: collapse;
+        margin: 0.75rem 0;
+      }
+      .markdown-preview th,
+      .markdown-preview td {
+        border: 1px solid var(--border);
+        padding: 0.25rem 0.5rem;
+        vertical-align: top;
+      }
+      .markdown-preview .katex-display {
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
+      .markdown-preview hr {
+        border: 0;
+        border-top: 1px solid var(--text-primary);
+        margin: 1.25rem 0;
+      }
+      .markdown-source {
+        margin-top: 1rem;
+        font-size: 0.75rem;
+      }
+      .markdown-source pre {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.7rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        margin: 0.5rem 0 0;
+      }
       .unwarp-preview canvas {
         display: block;
         max-width: 100%;
@@ -1707,10 +1766,10 @@
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" y1="3" x2="12" y2="15" />
           </svg>
-          Upload Image
+          Upload image or PDF
         </button>
         <span class="file-name" id="file-name"></span>
-        <input type="file" id="file-input" accept="image/*" />
+        <input type="file" id="file-input" accept="image/*,application/pdf,.pdf" />
         <button class="btn-process" id="btn-process" disabled>▶ Recognize</button>
       </div>
 
@@ -2077,6 +2136,27 @@
             <details class="config-section">
               <summary>
                 <span class="config-summary">
+                  <strong>Document</strong>
+                  <small>Layout, tables, formulas, Markdown and PDFs</small>
+                </span>
+              </summary>
+              <div class="config-body">
+                <div class="input-group">
+                  <label class="checkbox-label" for="cfg-document" style="margin-bottom: 0">
+                    <input type="checkbox" id="cfg-document" class="input-checkbox" />
+                    Document pipeline
+                  </label>
+                  <small class="field-help" id="cfg-document-help">
+                    Applying this downloads about 260 MB of models once, and the browser keeps them
+                    for later visits.
+                  </small>
+                </div>
+              </div>
+            </details>
+
+            <details class="config-section">
+              <summary>
+                <span class="config-summary">
                   <strong>Runtime & debugging</strong>
                   <small>Hardware acceleration and console logs</small>
                 </span>
@@ -2121,6 +2201,10 @@
         <div class="canvas-area" id="image-view">
           <div class="canvas-panel" id="result-panel">
             <div class="canvas-label">Image Input</div>
+            <label class="pdf-page-picker" id="pdf-page-picker" hidden>
+              Page
+              <select id="pdf-page" class="input-field"></select>
+            </label>
             <div class="placeholder" id="result-placeholder">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -2133,7 +2217,7 @@
                 <circle cx="8.5" cy="8.5" r="1.5" />
                 <polyline points="21 15 16 10 5 21" />
               </svg>
-              <p>Upload an image to begin</p>
+              <p id="placeholder-text">Upload an image or a PDF to begin</p>
             </div>
             <!-- Outside #result-placeholder on purpose: the placeholder is
                  hidden once an image loads, and these chips used to go with it,
@@ -2214,6 +2298,9 @@
         <div class="results-details" id="results-view">
           <div class="results-tabs">
             <button class="tab-btn active" data-tab="list">List</button>
+            <button class="tab-btn" data-tab="markdown" id="tab-btn-markdown" hidden>
+              Markdown
+            </button>
             <button class="tab-btn" data-tab="json">JSON</button>
           </div>
 
@@ -2240,6 +2327,18 @@
               <span id="results-conf-count"></span>
             </div>
             <ul class="results-list" id="results-list"></ul>
+          </div>
+
+          <div class="tab-content" id="tab-markdown">
+            <div class="json-header">
+              <div class="section-title" style="margin: 0">Markdown</div>
+              <button class="btn-copy" id="btn-copy-markdown" type="button">Copy</button>
+            </div>
+            <div class="markdown-preview" id="markdown-preview"></div>
+            <details class="markdown-source">
+              <summary>Source</summary>
+              <pre id="markdown-source"></pre>
+            </details>
           </div>
 
           <div class="tab-content" id="tab-json">
@@ -2382,6 +2481,8 @@
               "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/ort.all.bundle.min.mjs",
             "ppu-ocv/web": "https://cdn.jsdelivr.net/npm/ppu-ocv@3.3.0/index.web.js",
             "ppu-ocv/canvas-web": "https://cdn.jsdelivr.net/npm/ppu-ocv@3.3.0/index.canvas-web.js",
+            "@embedpdf/pdfium":
+              "https://cdn.jsdelivr.net/npm/@embedpdf/pdfium@2.15.1/dist/index.browser.js",
           },
           "5.8.3": {
             "onnxruntime-web":
@@ -2411,6 +2512,10 @@
       let libDefaultModelUrls = null;
       let libRecognitionDefaults = null;
       let libDetectionDefaults = null;
+      // The document model URLs of the loaded build, and its PDF module; null
+      // on builds without the document pipeline.
+      let libDocument = null;
+      let pdfModuleUrl = null;
       {
         let mod;
         if (LIB_VERSION) {
@@ -2422,11 +2527,13 @@
           try {
             // Try local build first (for development)
             mod = await import("./lib/web/index.js");
+            pdfModuleUrl = "./lib/pdf/index.js";
           } catch (e) {
             // Fallback to npm CDN
             console.warn("Local build failed to load:", e);
             console.log("Falling back to CDN...");
             mod = await import("https://cdn.jsdelivr.net/npm/ppu-paddle-ocr@6.9.0/web/index.js");
+            pdfModuleUrl = "https://cdn.jsdelivr.net/npm/ppu-paddle-ocr@6.9.0/pdf/index.js";
           }
         }
         PaddleOcrService = mod.PaddleOcrService;
@@ -2434,6 +2541,35 @@
         libDefaultModelUrls = mod.DEFAULT_MODEL ?? mod.DEFAULT_MODEL_URLS ?? null;
         libRecognitionDefaults = mod.DEFAULT_RECOGNITION_OPTIONS ?? null;
         libDetectionDefaults = mod.DEFAULT_DETECTION_OPTIONS ?? null;
+        if (
+          mod.LAYOUT_MODEL_URL &&
+          mod.FORMULA_MODEL &&
+          mod.PaddleOcrService.prototype.recognizeDocument
+        ) {
+          libDocument = {
+            layout: mod.LAYOUT_MODEL_URL,
+            orientation: mod.PAGE_ORIENTATION_MODEL_URL,
+            textlineOrientation: mod.TEXTLINE_ORIENTATION_MODEL_URL,
+            table: mod.TABLE_MODEL_URL,
+            formula: mod.FORMULA_MODEL,
+          };
+        } else {
+          pdfModuleUrl = null;
+        }
+      }
+
+      /** The document model files, by their key in the `model` option. */
+      function documentModelFiles() {
+        const { formula, ...stages } = libDocument;
+        return {
+          ...stages,
+          formulaEncoder: formula.encoder,
+          formulaDecoder: formula.decoder,
+          // Builds with the cached formula decoder have a third file; without
+          // it, a given decoder would decode without the cache.
+          ...(formula.decoderWithPast && { formulaDecoderWithPast: formula.decoderWithPast }),
+          formulaTokenizer: formula.tokenizer,
+        };
       }
 
       // -- DOM refs --
@@ -2510,6 +2646,15 @@
       const cfgSessionEp = document.getElementById("cfg-session-ep");
       const cfgDbgVerbose = document.getElementById("cfg-dbg-verbose");
       const cfgUnwarp = document.getElementById("cfg-unwarp");
+      const cfgDocument = document.getElementById("cfg-document");
+      const cfgDocumentHelp = document.getElementById("cfg-document-help");
+      const placeholderText = document.getElementById("placeholder-text");
+      const pdfPagePicker = document.getElementById("pdf-page-picker");
+      const pdfPageSelect = document.getElementById("pdf-page");
+      const tabBtnMarkdown = document.getElementById("tab-btn-markdown");
+      const markdownPreview = document.getElementById("markdown-preview");
+      const markdownSource = document.getElementById("markdown-source");
+      const btnCopyMarkdown = document.getElementById("btn-copy-markdown");
       const cfgUnwarpHelp = document.getElementById("cfg-unwarp-help");
       const unwarpPreview = document.getElementById("unwarp-preview");
       const unwarpCanvas = document.getElementById("unwarp-canvas");
@@ -2552,6 +2697,7 @@
         cfgSessionEp,
         cfgDbgVerbose,
         cfgUnwarp,
+        cfgDocument,
       ];
       let configRevision = 0;
       let configApplying = false;
@@ -2599,6 +2745,9 @@
       let lastServiceOptions = DEFAULT_OPTIONS;
       let fallbackCdn = false;
       let lastResults = null;
+      // A PDF waiting to be read: { name, bytes, pageCount }. Set instead of loadedImage.
+      let loadedPdf = null;
+      const hasInput = () => Boolean(loadedImage || loadedPdf);
 
       // -- Results list with client-side confidence filter --
       function renderResultsList() {
@@ -2705,6 +2854,10 @@
         cfgUnwarp.disabled = true;
         cfgUnwarpHelp.textContent = "This library version does not support page unwarping.";
       }
+      if (!libDocument) {
+        cfgDocument.disabled = true;
+        cfgDocumentHelp.textContent = "This library version has no document pipeline.";
+      }
       if (!libDetectionDefaults || libDetectionDefaults.maxSideLength !== "auto") {
         cfgDetMaxSide.placeholder = "library default";
       }
@@ -2771,7 +2924,7 @@
         btnProcess.disabled = true;
         setSamplesEnabled(false);
         modelError.hidden = true;
-        if (!loadedImage) resultPlaceholder.style.display = "flex";
+        if (!hasInput()) resultPlaceholder.style.display = "flex";
         setStatus("loading", "Loading Models…");
 
         if (ocrService) {
@@ -2790,7 +2943,7 @@
             throw new Error("Model sessions were created incompletely.");
           }
           serviceReady = true;
-          btnProcess.disabled = !loadedImage;
+          btnProcess.disabled = !hasInput();
           setSamplesEnabled(true);
           setStatus("ready", servedFromCache > 0 ? "Ready (cached models)" : "Ready");
           if (usedFallbackHost && modelCacheHint) {
@@ -3092,10 +3245,19 @@
             ? libDefaultModelUrls
             : null;
 
-        if (urlSet) {
+        // Every file to fetch with progress, by its key in the `model` option.
+        const files = urlSet
+          ? {
+              detection: urlSet.detection,
+              recognition: urlSet.recognition,
+              charactersDictionary: urlSet.charactersDictionary,
+            }
+          : {};
+        if (opts.document?.enabled && libDocument) Object.assign(files, documentModelFiles());
+
+        if (Object.keys(files).length > 0) {
           try {
             bootStage.textContent = "Downloading models...";
-            const files = [urlSet.detection, urlSet.recognition, urlSet.charactersDictionary];
             // Each GET reports its own Content-Length as it starts, so the bar
             // fills from the downloads themselves. A HEAD probe first would
             // only add a second request and a second way to fail.
@@ -3116,8 +3278,12 @@
                 bootBarFill.style.width = `${pct}%`;
               }
             };
-            const [det, rec, dict] = await Promise.all(files.map((u) => loadModel(u, onBytes)));
-            opts.model = { detection: det, recognition: rec, charactersDictionary: dict };
+            const entries = Object.entries(files);
+            const bytes = await Promise.all(entries.map(([, url]) => loadModel(url, onBytes)));
+            opts.model = {
+              ...opts.model,
+              ...Object.fromEntries(entries.map(([key], i) => [key, bytes[i]])),
+            };
             bootPercent.textContent = "100%";
             bootBarFill.style.width = "100%";
           } catch (err) {
@@ -3162,8 +3328,9 @@
       });
 
       // -- Configuration Apply --
-      btnApplyConfig.addEventListener("click", async () => {
-        if (configApplying) return;
+      /** Apply the sidebar's configuration. Resolves to whether the service is ready. */
+      async function applyConfig() {
+        if (configApplying) return false;
         configApplying = true;
         const appliedRevision = configRevision;
 
@@ -3214,6 +3381,7 @@
         if (cfgDbgVerbose.checked) options.debugging.verbose = true;
 
         if (cfgUnwarp.checked) options.unwarping = { enabled: true };
+        if (cfgDocument.checked) options.document = { enabled: true };
 
         console.log("⚙️ Applying new configuration...", options);
         btnApplyConfig.disabled = true;
@@ -3237,7 +3405,9 @@
           configState.textContent = "Could not apply changes - check the console";
           configState.classList.add("pending");
         }
-      });
+        return initialized;
+      }
+      btnApplyConfig.addEventListener("click", applyConfig);
 
       // -- Upload --
       btnUpload.addEventListener("click", () => fileInput.click());
@@ -3269,10 +3439,18 @@
       });
 
       async function handleFile(file) {
+        if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+          await handlePdf(file);
+          return;
+        }
         if (!file.type.startsWith("image/")) {
           setStatus("error", "Invalid file");
           return;
         }
+        if (pdfReading) return;
+        loadedPdf = null;
+        pdfPagePicker.hidden = true;
+        hideMarkdown();
         setStatus("loading", "Loading Image…");
         setMobileView("image");
         fileNameEl.textContent = file.name;
@@ -3376,8 +3554,327 @@
         "out-of-frame": "Most of the page lies outside the photo, so it was read as photographed.",
       };
 
+      // -- Document pipeline: blocks, Markdown and PDFs --
+      /** Render resolution of PDF pages. 150 dpi keeps a page under 2,000 px. */
+      const PDF_DPI = 150;
+      const MARKDOWN_LIBS = {
+        marked: "https://cdn.jsdelivr.net/npm/marked@18.4.1/lib/marked.esm.js",
+        purify: "https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.es.mjs",
+        katex: "https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.mjs",
+        katexCss: "https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css",
+      };
+      /** Display `$$...$$` and inline `$...$` formulas, as the library writes them. */
+      const MATH = /(?<!\\)\$\$([\s\S]+?)\$\$|(?<!\\)\$([^$\n]+?)\$/g;
+      const MATH_SLOT = /PPUMATH(\d+)END/g;
+
+      let pdfModule = null;
+      let markdownLibs = null;
+      // Pages read so far: { page, image }, where image is the rendered page as a JPEG.
+      let pdfPages = [];
+      let pdfReading = false;
+      let pdfStop = false;
+
+      const nextPaint = () =>
+        new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      function loadPdfModule() {
+        if (!pdfModuleUrl)
+          return Promise.reject(new Error("This library version cannot read PDFs."));
+        pdfModule ??= import(pdfModuleUrl).catch((error) => {
+          pdfModule = null;
+          throw error;
+        });
+        return pdfModule;
+      }
+
+      function loadMarkdownLibs() {
+        markdownLibs ??= (async () => {
+          const [{ marked }, { default: DOMPurify }, { default: katex }] = await Promise.all([
+            import(MARKDOWN_LIBS.marked),
+            import(MARKDOWN_LIBS.purify),
+            import(MARKDOWN_LIBS.katex),
+          ]);
+          const css = document.createElement("link");
+          css.rel = "stylesheet";
+          css.href = MARKDOWN_LIBS.katexCss;
+          css.crossOrigin = "anonymous";
+          document.head.append(css);
+          return { marked, DOMPurify, katex };
+        })().catch((error) => {
+          markdownLibs = null;
+          throw error;
+        });
+        return markdownLibs;
+      }
+
+      function hideMarkdown() {
+        if (tabBtnMarkdown.classList.contains("active")) {
+          document.querySelector('.tab-btn[data-tab="list"]').click();
+        }
+        tabBtnMarkdown.hidden = true;
+        markdownPreview.replaceChildren();
+        markdownSource.textContent = "";
+      }
+
+      /**
+       * Show `markdown` as source and as a preview. The HTML is sanitized
+       * before the formulas, which KaTeX renders from their LaTeX, go back in.
+       */
+      async function renderMarkdown(markdown) {
+        tabBtnMarkdown.hidden = false;
+        markdownSource.textContent = markdown;
+        try {
+          const { marked, DOMPurify, katex } = await loadMarkdownLibs();
+          const formulas = [];
+          const text = markdown.replace(MATH, (_, display, inline) => {
+            formulas.push({ tex: display ?? inline, displayMode: display !== undefined });
+            return `PPUMATH${formulas.length - 1}END`;
+          });
+          const html = DOMPurify.sanitize(marked.parse(text));
+          markdownPreview.innerHTML = html.replace(MATH_SLOT, (_, i) => {
+            const { tex, displayMode } = formulas[Number(i)];
+            return katex.renderToString(tex, { displayMode, throwOnError: false });
+          });
+        } catch (err) {
+          console.error("Markdown preview failed:", err);
+          markdownPreview.textContent = "The preview could not load, so only the source is shown.";
+        }
+      }
+
+      /** Outline each block on the overlay, with its layout label. */
+      function drawBlocks(blocks) {
+        const ctx = overlayCanvas.getContext("2d");
+        ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+        ctx.strokeStyle = "rgba(139, 58, 47, 1)";
+        ctx.lineWidth = Math.max(2, Math.floor(overlayCanvas.width / 500));
+        const size = Math.max(14, ctx.lineWidth * 10);
+        ctx.font = `bold ${Math.round(size * 0.75)}px monospace`;
+        ctx.textBaseline = "top";
+        for (const { box, label } of blocks) {
+          ctx.strokeRect(box.x, box.y, box.width, box.height);
+          const top = Math.max(0, box.y - size);
+          ctx.fillStyle = "rgba(139, 58, 47, 0.92)";
+          ctx.fillRect(box.x, top, ctx.measureText(label).width + 8, size);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(label, box.x + 4, top + 2);
+        }
+      }
+
+      function renderBlockList(blocks) {
+        resultsList.replaceChildren();
+        confFilterRow.style.display = "none";
+        resultsTitle.style.display = "block";
+        resultsTitle.textContent = `${blocks.length} blocks`;
+        blocks.forEach((block, i) => {
+          const li = document.createElement("li");
+          li.className = "result-item";
+          const meta = document.createElement("span");
+          meta.className = "result-conf";
+          meta.textContent = `${i + 1}. ${block.label}`;
+          const text = document.createElement("span");
+          text.className = "result-text";
+          text.textContent = block.type === "table" ? "Table, see Markdown" : block.text;
+          li.append(meta, text);
+          resultsList.append(li);
+        });
+      }
+
+      function showPixels(data, width, height) {
+        for (const canvas of [resultCanvas, overlayCanvas]) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        resultCanvas.getContext("2d").putImageData(new ImageData(data, width, height), 0, 0);
+        canvasContainer.style.display = "flex";
+        resultPlaceholder.style.display = "none";
+      }
+
+      async function readDocumentImage() {
+        btnProcess.disabled = true;
+        setStatus("loading", "Reading the document...");
+        hideMarkdown();
+        unwarpPreview.hidden = true;
+        loadingText.textContent = "Reading the document...";
+        loadingOverlay.classList.add("visible");
+        loadingOverlay.setAttribute("aria-hidden", "false");
+        await nextPaint();
+        try {
+          const t0 = performance.now();
+          const result = await ocrService.recognizeDocument(resultCanvas);
+          const elapsed = (performance.now() - t0).toFixed(1);
+          jsonResult.textContent = JSON.stringify(result, null, 2);
+          drawBlocks(result.blocks);
+          renderBlockList(result.blocks);
+          void renderMarkdown(result.markdown);
+          timingBadge.textContent = `${elapsed} ms`;
+          timingBadge.style.display = "block";
+          setStatus("ready", `Done in ${elapsed}ms`);
+          if (window.matchMedia("(max-width: 800px)").matches) setMobileView("results");
+        } catch (err) {
+          console.error(err);
+          setStatus("error", err.message);
+        } finally {
+          btnProcess.disabled = !hasInput() || !serviceReady;
+          loadingOverlay.classList.remove("visible");
+          loadingOverlay.setAttribute("aria-hidden", "true");
+        }
+      }
+
+      /** Open a PDF. It needs the document pipeline, which is applied first when it is off. */
+      async function handlePdf(file) {
+        if (pdfReading) return;
+        if (!libDocument) {
+          setStatus("error", "This library version cannot read PDFs.");
+          return;
+        }
+        setMobileView("image");
+        fileNameEl.textContent = file.name;
+        loadedImage = null;
+        loadedPdf = null;
+        btnProcess.disabled = true;
+        pdfPagePicker.hidden = true;
+        resultsList.replaceChildren();
+        resultsTitle.style.display = "none";
+        confFilterRow.style.display = "none";
+        hideMarkdown();
+        if (!lastServiceOptions.document?.enabled) {
+          cfgDocument.checked = true;
+          markDirty();
+          if (!(await applyConfig())) return;
+        }
+        setStatus("loading", "Opening the PDF...");
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const pageCount = await (await loadPdfModule()).countPdfPages(bytes);
+          loadedPdf = { name: file.name, bytes, pageCount };
+          canvasContainer.style.display = "none";
+          resultPlaceholder.style.display = "flex";
+          placeholderText.textContent = `${file.name} has ${pageCount} ${pageCount === 1 ? "page" : "pages"}. Press Recognize to read it.`;
+          if (sampleDock) sampleDock.open = false;
+          btnProcess.disabled = !serviceReady;
+          setStatus("ready", `PDF, ${pageCount} ${pageCount === 1 ? "page" : "pages"}`);
+        } catch (err) {
+          console.error(err);
+          setStatus("error", err instanceof Error ? err.message : String(err));
+        }
+      }
+
+      function stopPdf() {
+        pdfStop = true;
+        btnProcess.disabled = true;
+        btnProcess.textContent = "Stopping...";
+        setStatus("loading", "Stopping after this page...");
+      }
+
+      async function showPdfPage(index) {
+        const { page, image } = pdfPages[index];
+        const bitmap = await createImageBitmap(image);
+        for (const canvas of [resultCanvas, overlayCanvas]) {
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+        }
+        resultCanvas.getContext("2d").drawImage(bitmap, 0, 0);
+        bitmap.close();
+        drawBlocks(page.blocks);
+        renderBlockList(page.blocks);
+      }
+
+      /** Read the PDF page by page; each page shows when it is done. */
+      async function readPdf() {
+        const { bytes, pageCount } = loadedPdf;
+        pdfReading = true;
+        pdfStop = false;
+        pdfPages = [];
+        pdfPageSelect.replaceChildren();
+        pdfPagePicker.hidden = true;
+        hideMarkdown();
+        btnProcess.textContent = "Stop";
+        btnProcess.disabled = false;
+        btnUpload.disabled = true;
+        setSamplesEnabled(false);
+        const t0 = performance.now();
+        let rendered = 0;
+        // Shows each page as it is rendered, so the page being read is on screen.
+        const recognizer = {
+          recognizeDocumentPage: async (page, options) => {
+            rendered += 1;
+            showPixels(page.data, page.width, page.height);
+            overlayCanvas.getContext("2d").clearRect(0, 0, page.width, page.height);
+            if (!pdfStop) setStatus("loading", `Reading page ${rendered} of ${pageCount}...`);
+            await nextPaint();
+            return ocrService.recognizeDocumentPage(page, options);
+          },
+        };
+        try {
+          const pdf = await loadPdfModule();
+          for await (const page of pdf.recognizePdfStream(recognizer, bytes, { dpi: PDF_DPI })) {
+            const image = await new Promise((resolve) =>
+              resultCanvas.toBlob(resolve, "image/jpeg", 0.85)
+            );
+            pdfPages.push({ page, image });
+            const option = document.createElement("option");
+            option.value = String(pdfPages.length - 1);
+            option.textContent = `${page.pageNumber} of ${pageCount}`;
+            pdfPageSelect.append(option);
+            pdfPageSelect.value = option.value;
+            pdfPagePicker.hidden = false;
+            drawBlocks(page.blocks);
+            renderBlockList(page.blocks);
+            jsonResult.textContent = JSON.stringify(
+              pdfPages.map((read) => read.page),
+              null,
+              2
+            );
+            void renderMarkdown(pdfPages.map((read) => read.page.markdown).join("\n\n---\n\n"));
+            if (pdfStop) break;
+          }
+          const seconds = ((performance.now() - t0) / 1000).toFixed(1);
+          setStatus(
+            "ready",
+            pdfStop
+              ? `Stopped after ${pdfPages.length} of ${pageCount} pages`
+              : `Read ${pageCount} ${pageCount === 1 ? "page" : "pages"} in ${seconds} s`
+          );
+        } catch (err) {
+          console.error(err);
+          setStatus("error", err instanceof Error ? err.message : String(err));
+        } finally {
+          pdfReading = false;
+          btnProcess.textContent = "▶ Recognize";
+          btnProcess.disabled = !serviceReady;
+          btnUpload.disabled = false;
+          setSamplesEnabled(serviceReady);
+        }
+      }
+
+      pdfPageSelect.addEventListener("change", () => {
+        if (!pdfReading) void showPdfPage(Number(pdfPageSelect.value));
+      });
+
+      btnCopyMarkdown.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(markdownSource.textContent);
+          btnCopyMarkdown.textContent = "Copied";
+        } catch {
+          btnCopyMarkdown.textContent = "Copy failed";
+        }
+        setTimeout(() => (btnCopyMarkdown.textContent = "Copy"), 1500);
+      });
+
       // -- Process --
       btnProcess.addEventListener("click", async () => {
+        if (pdfReading) {
+          stopPdf();
+          return;
+        }
+        if (ocrService && serviceReady && loadedPdf) {
+          await readPdf();
+          return;
+        }
+        if (ocrService && serviceReady && loadedImage && lastServiceOptions.document?.enabled) {
+          await readDocumentImage();
+          return;
+        }
         if (!loadedImage || !ocrService || !serviceReady) {
           btnProcess.disabled = true;
           modelError.hidden = false;
@@ -3387,6 +3884,7 @@
 
         btnProcess.disabled = true;
         setStatus("loading", "Recognizing Text…");
+        hideMarkdown();
         resultsList.innerHTML = "";
         resultsTitle.style.display = "none";
         confFilterRow.style.display = "none";
@@ -3461,7 +3959,7 @@
           console.error(err);
           setStatus("error", err.message);
         } finally {
-          btnProcess.disabled = !loadedImage || !serviceReady;
+          btnProcess.disabled = !hasInput() || !serviceReady;
           // Guarantee the overlay was visible long enough for the user to see
           // it even if recognize() finished in a few milliseconds.
           const MIN_OVERLAY_MS = 350;
