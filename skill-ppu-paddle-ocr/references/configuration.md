@@ -183,11 +183,13 @@ The `/web` build always uses `canvas-native` - this flag is silently ignored the
 
 Controls the document unwarping stage, which flattens a photo of a curled, folded, or tilted page before text detection. Off by default.
 
-| Property  | Type      | Default | Notes                                                                                                                                          |
-| --------- | --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled` | `boolean` | `false` | Load the unwarping model during `initialize()` and unwarp every image unless a call passes `unwarp: false`. Adds ~30 MB and ~300 ms per image. |
+| Property           | Type      | Default | Notes                                                                                                                                                                            |
+| ------------------ | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`          | `boolean` | `false` | Load the unwarping model during `initialize()` and unwarp every image unless a call passes `unwarp: false`. Adds ~30 MB and ~300 ms per image.                                   |
+| `flatLimitDegrees` | `number`  | `1`     | Below this grid distortion the page is left alone. Flat pages measured a median of 1.3 (95th percentile about 2.5), curled photos 5.0, so use about 3 when unwarping every page. |
+| `skipLandscape`    | `boolean` | `false` | Skip pages wider than tall without running the model: its input is portrait, so flat slides measure as bent.                                                                     |
 
-`DEFAULT_UNWARPING_OPTIONS` holds the default. Enable it for photos of curled, folded, or tilted paper, not for flat scans or screenshots. The model override is `model.unwarping` (see `ModelPathOptions`). Related exports: `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, `UnwarpSkipReason` (`"flat" | "no-gain" | "folded" | "out-of-frame"`).
+`DEFAULT_UNWARPING_OPTIONS` holds the default. Enable it for photos of curled, folded, or tilted paper, not for flat scans or screenshots. The model override is `model.unwarping` (see `ModelPathOptions`). Related exports: `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, `UnwarpSkipReason` (`"flat" | "no-gain" | "folded" | "out-of-frame" | "landscape"`). `unwarp()` results carry `distortion` (degrees; `null` when the model did not run).
 
 `service.unwarp(image)` returns an `UnwarpResult`: `{ status: "unwarped"; canvas; mapping }` or `{ status: "skipped"; reason; canvas }` (the input unchanged). `mapping.boxToSource(box)` and `mapping.pointToSource(x, y)` translate positions on the flattened page to the input photo. `recognize()` and `detect()` always return boxes in the coordinates of the image passed in.
 

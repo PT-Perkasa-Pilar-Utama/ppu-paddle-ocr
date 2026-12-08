@@ -3,7 +3,7 @@
 
 import type { InferenceSession, Tensor } from "onnxruntime-common";
 import { DEFAULT_DEBUGGING_OPTIONS } from "../../constants.js";
-import type { Box, DebuggingOptions } from "../../interface.js";
+import type { Box, DebuggingOptions, UnwarpingOptions } from "../../interface.js";
 import { calculateResizeDimensions } from "../detection/box-geometry.js";
 import type { CoreCanvas, PlatformProvider } from "../platform.js";
 import type { GridPoint, PixelSize, UnwarpGrid, UnwarpSkipReason } from "./grid.js";
@@ -21,7 +21,7 @@ import { paperColour, remapImage } from "./remap.js";
 /**
  * Below this grid distortion, in degrees, the page counts as flat and upright
  * and is left alone: the correction would move text by less than the blur a
- * resample adds.
+ * resample adds. `unwarping.flatLimitDegrees` replaces it.
  */
 const FLAT_DISTORTION_LIMIT = 1;
 
@@ -132,6 +132,8 @@ export type UnwarpResult =
       canvas: CoreCanvas;
       /** Maps positions on `canvas` back to the input photo. */
       mapping: UnwarpMapping;
+      /** Grid distortion of the input, in degrees. */
+      distortion: number;
     }
   | {
       status: "skipped";
@@ -139,6 +141,8 @@ export type UnwarpResult =
       reason: UnwarpSkipReason;
       /** The input, unchanged. */
       canvas: CoreCanvas;
+      /** Grid distortion of the input, in degrees; null when the model did not run. */
+      distortion: number | null;
     };
 
 /**
@@ -154,15 +158,26 @@ export class UnwarpingService {
   private readonly platform: PlatformProvider;
   private readonly session: InferenceSession;
   private readonly debugging: DebuggingOptions;
+  private readonly flatLimit: number;
+  private readonly skipLandscape: boolean;
 
   public constructor(
     platform: PlatformProvider,
     session: InferenceSession,
-    debugging: Partial<DebuggingOptions> = {}
+    debugging: Partial<DebuggingOptions> = {},
+    options: Pick<UnwarpingOptions, "flatLimitDegrees" | "skipLandscape"> = {}
   ) {
     this.platform = platform;
     this.session = session;
     this.debugging = { ...DEFAULT_DEBUGGING_OPTIONS, ...debugging };
+    const { flatLimitDegrees = FLAT_DISTORTION_LIMIT, skipLandscape = false } = options;
+    if (!Number.isFinite(flatLimitDegrees) || flatLimitDegrees < 0) {
+      throw new Error(
+        `unwarping.flatLimitDegrees must be a number of 0 or more, got ${flatLimitDegrees}.`
+      );
+    }
+    this.flatLimit = flatLimitDegrees;
+    this.skipLandscape = skipLandscape;
   }
 
   private log(message: string): void {
@@ -194,15 +209,18 @@ export class UnwarpingService {
    */
   public async run(canvas: CoreCanvas, maxSideLength?: number): Promise<UnwarpResult> {
     const source: PixelSize = { width: canvas.width, height: canvas.height };
+    if (this.skipLandscape && source.width > source.height) {
+      return this.skipped(canvas, "landscape", null);
+    }
     const work = this.buildWorkCanvas(canvas, maxSideLength);
     const workSize: PixelSize = { width: work.width, height: work.height };
     const rgba = work.getContext("2d").getImageData(0, 0, work.width, work.height).data;
 
     const first = await this.predictGrid(rgbaToUnwarpTensor(rgba, workSize.width, workSize.height));
-    const defect = gridDefect(first);
-    if (defect) return this.skipped(canvas, defect);
     const distortion = gridDistortion(first, workSize);
-    if (distortion < FLAT_DISTORTION_LIMIT) return this.skipped(canvas, "flat");
+    const defect = gridDefect(first);
+    if (defect) return this.skipped(canvas, defect, distortion);
+    if (distortion < this.flatLimit) return this.skipped(canvas, "flat", distortion);
 
     // The second look needs the corrected page only at the model's input size,
     // so it is drawn at that size directly instead of at full resolution.
@@ -213,7 +231,9 @@ export class UnwarpingService {
     );
     const remaining = gridDistortion(second, measurePageSize(first, workSize));
     this.log(`Distortion ${distortion.toFixed(2)} deg, ${remaining.toFixed(2)} deg after one step`);
-    if (remaining > MIN_GAIN_RATIO * distortion) return this.skipped(canvas, "no-gain");
+    if (remaining > MIN_GAIN_RATIO * distortion) {
+      return this.skipped(canvas, "no-gain", distortion);
+    }
 
     // A faulty second grid cannot refine; the first one alone already passed.
     const chained = composeGrids(first, second);
@@ -244,12 +264,17 @@ export class UnwarpingService {
       status: "unwarped",
       canvas: flattened,
       mapping: new UnwarpMapping(grid, page, source),
+      distortion,
     };
   }
 
-  private skipped(canvas: CoreCanvas, reason: UnwarpSkipReason): UnwarpResult {
+  private skipped(
+    canvas: CoreCanvas,
+    reason: UnwarpSkipReason,
+    distortion: number | null
+  ): UnwarpResult {
     this.log(`Skipped: ${reason}`);
-    return { status: "skipped", reason, canvas };
+    return { status: "skipped", reason, canvas, distortion };
   }
 
   /** The input, scaled down when it exceeds `maxSideLength`. */
