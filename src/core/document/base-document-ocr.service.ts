@@ -2,7 +2,11 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import { DEFAULT_RECOGNITION_OPTIONS } from "../../constants.js";
-import type { BatchRecognizeDocumentOptions, RecognizeDocumentOptions } from "../../interface.js";
+import type {
+  BatchRecognizeDocumentOptions,
+  Box,
+  RecognizeDocumentOptions,
+} from "../../interface.js";
 import type { BatchRecognizeInput, ResourceLoader } from "../base-paddle-ocr.service.js";
 import { BasePaddleOcrService } from "../base-paddle-ocr.service.js";
 import type { BaseDetectionService } from "../base-detection.service.js";
@@ -19,7 +23,6 @@ import type { CoreCanvas } from "../platform.js";
 import type { SessionFactory } from "../session-factory.js";
 import type { TextDoubts } from "./correct-text.js";
 import { correctKnownText } from "./correct-text.js";
-import { holdsCentre } from "./geometry.js";
 import { knownTextMatches, linesToCheck } from "./known-text.js";
 import type { LoadedDocument } from "./load.js";
 import { loadDocument } from "./load.js";
@@ -186,42 +189,40 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
       {
         known,
         unwarp: (page) => this.runUnwarping(page, options?.unwarp),
-        read: (page, covered, hooks) => this.readDocumentText(page, covered, hooks),
+        detect: (page) => this.requireReaders().detector.run(page),
+        read: (page, boxes, hooks) => this.readDocumentText(page, boxes, hooks),
       },
       options
     );
   }
 
   /**
-   * Detect the text of an upright page and read the boxes that hold no known
-   * text. Boxes are read one by one: merging them into lines would join the
+   * Read the text boxes of an upright page with the recognizer and the extra
+   * scripts. Boxes are read one by one: merging them into lines would join the
    * columns of a page.
    */
   private async readDocumentText(
     canvas: CoreCanvas,
-    known: readonly RecognitionResult[],
+    boxes: readonly Box[],
     hooks: RecognitionHooks
   ): Promise<RecognitionResult[]> {
     const { scripts } = this.requireDocument();
     const { recognition } = this.options;
-    const { detector, recognitor } = this.requireReaders();
-    const detected = await detector.run(canvas);
-    // The detector can also find a part of a known word, such as the tail of a "p".
-    const boxes = detected.filter(
-      (box) => !known.some((item) => holdsCentre(box, item.box) || holdsCentre(item.box, box))
-    );
+    const { recognitor } = this.requireReaders();
+    // recognitor.run takes a mutable list.
+    const lines = [...boxes];
     const dictionary = recognition?.charactersDictionary;
     // Paddle's CTC models read right-to-left text as it looks.
     const inOrder = (read: RecognitionResult[]): RecognitionResult[] =>
       read.map((item) => ({ ...item, text: toReadingOrder(item.text) }));
     if (scripts.length === 0) {
-      return inOrder(await recognitor.run(canvas, boxes, dictionary, "per-box", undefined, hooks));
+      return inOrder(await recognitor.run(canvas, lines, dictionary, "per-box", undefined, hooks));
     }
     // Noise is dropped after every script has been read: text in a script the
     // main model lacks can look like noise to it.
     const first = await recognitor.run(
       canvas,
-      boxes,
+      lines,
       dictionary,
       "per-box",
       { minimumConfidence: 0 },

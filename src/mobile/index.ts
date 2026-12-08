@@ -125,7 +125,13 @@ export type {
   TableCell,
   TextBlock,
 } from "../core/document/types.js";
-export type { LayoutLabel } from "../core/layout/layout.service.js";
+export type {
+  DocumentHooks,
+  DocumentTextLine,
+  FormulaContext,
+  TextLinesContext,
+} from "../core/document/hooks.js";
+export type { LayoutLabel, LayoutRegion } from "../core/layout/layout.service.js";
 export type { QuarterTurn } from "../core/orientation/rotate.js";
 
 export type { UnwarpSkipReason } from "../core/unwarping/grid.js";

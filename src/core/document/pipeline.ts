@@ -18,7 +18,8 @@ import type { TableReader } from "../table/table.service.js";
 import type { UnwarpResult } from "../unwarping/unwarping.service.js";
 import { assembleBlocks, moveBlock } from "./assemble.js";
 import { labelPageNumbers } from "./furniture.js";
-import { shareInside } from "./geometry.js";
+import { holdsCentre, shareInside } from "./geometry.js";
+import type { DocumentTextLine, TextLinesContext } from "./hooks.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { findTextTables, withTextTables } from "./text-table.js";
 import { contradictsKnownText } from "./plain-formula.js";
@@ -55,10 +56,12 @@ export type DocumentStages = {
 export type DocumentTextSource = {
   /** The service's unwarping stage; null when this call does not use it. */
   unwarp: (canvas: CoreCanvas) => Promise<UnwarpResult | null>;
-  /** Detect the text on an upright page and recognize what `known` does not cover. */
+  /** Find the text boxes on an upright page. */
+  detect: (canvas: CoreCanvas) => Promise<Box[]>;
+  /** Recognize the text in `boxes`, in reading order. */
   read: (
     canvas: CoreCanvas,
-    known: readonly RecognitionResult[],
+    boxes: readonly Box[],
     hooks: RecognitionHooks
   ) => Promise<RecognitionResult[]>;
   /**
@@ -101,8 +104,25 @@ function isInFormula(item: RecognitionResult, box: Box): boolean {
 
 /** How much text a page reads as: the letters and digits of its readings, by confidence. */
 async function readableText(source: DocumentTextSource, canvas: CoreCanvas): Promise<number> {
-  const read = await source.read(canvas, [], {});
+  const read = await source.read(canvas, await source.detect(canvas), {});
   return read.reduce((sum, { text, confidence }) => sum + confidence * contentLength(text), 0);
+}
+
+/**
+ * Whether known text holds the centre of `box`, or `box` holds its centre. The
+ * detector can also find a part of a known word, such as the tail of a "p".
+ */
+function isKnown(box: Box, known: readonly RecognitionResult[]): boolean {
+  return known.some((item) => holdsCentre(box, item.box) || holdsCentre(item.box, box));
+}
+
+/** Lines from a caller must have a box of finite numbers. */
+function checkLines(lines: readonly DocumentTextLine[]): void {
+  for (const { box } of lines) {
+    if (![box.x, box.y, box.width, box.height].every(Number.isFinite)) {
+      throw new Error(`textLines returned a line whose box is not finite: ${JSON.stringify(box)}.`);
+    }
+  }
 }
 
 /** The known text a formula in this box replaces. */
@@ -132,6 +152,7 @@ export class DocumentPipeline {
     if (formulas) {
       for (const region of regions) {
         if (region.label !== "display_formula" && region.label !== "inline_formula") continue;
+        if (options.readFormula?.({ region, regions }) === false) continue;
         const { latex, confidence } = await formulas.run(page.canvas, region.box);
         // An empty or a wrong reading stays with the text stage, so nothing is lost.
         if (latex === "" || contradictsKnownText(latex, knownTextIn(source, region.box))) continue;
@@ -142,7 +163,16 @@ export class DocumentPipeline {
     }
 
     const formulaBoxes = [...formulaReadings.keys()].map((region) => region.box);
-    const text = await this.readText(page.canvas, source, formulaBoxes, options);
+    const text = await this.readText(
+      {
+        canvas: page.canvas,
+        sameFrame: page.canvas === image,
+        regions,
+        formulasRead: formulaBoxes,
+      },
+      source,
+      options
+    );
 
     const tableReadings = new Map<LayoutRegion, TableStructure>();
     if (tables) {
@@ -244,22 +274,35 @@ export class DocumentPipeline {
     };
   }
 
+  /**
+   * The page's text: the known text outside formulas, the lines that came with
+   * text, and the recognizer's reading of the other lines.
+   */
   private async readText(
-    canvas: CoreCanvas,
+    page: TextLinesContext,
     source: DocumentTextSource,
-    formulaBoxes: readonly Box[],
     options: RecognizeDocumentOptions
   ): Promise<RecognitionResult[]> {
+    const { formulasRead } = page;
     const known = (source.known ?? []).filter(
-      (item) => !formulaBoxes.some((box) => isInFormula(item, box))
+      (item) => !formulasRead.some((box) => isInFormula(item, box))
     );
-    const lines = pickStage(this.stages.textlineOrientation, "textlineOrientation", options);
-    const hooks: RecognitionHooks = lines
-      ? { alternateCrops: (crops) => lines.alternates(crops) }
+    const canvas = this.hideBoxes(page.canvas, formulasRead);
+    const found: readonly DocumentTextLine[] = options.textLines
+      ? await options.textLines({ ...page, canvas })
+      : (await source.detect(canvas)).map((box) => ({ box }));
+    if (options.textLines) checkLines(found);
+    const lines = found.filter((line) => !isKnown(line.box, known));
+    const given = lines.filter((line): line is RecognitionResult => line.text !== undefined);
+    const boxes = lines.filter((line) => line.text === undefined).map((line) => line.box);
+
+    const orientation = pickStage(this.stages.textlineOrientation, "textlineOrientation", options);
+    const hooks: RecognitionHooks = orientation
+      ? { alternateCrops: (crops) => orientation.alternates(crops) }
       : {};
-    const read = await source.read(this.hideBoxes(canvas, formulaBoxes), known, hooks);
+    const read = boxes.length > 0 ? await source.read(canvas, boxes, hooks) : [];
     // The service puts OCR text in reading order. Known text, such as a PDF's, is already.
-    return [...known, ...read];
+    return [...known, ...given, ...read];
   }
 
   /**

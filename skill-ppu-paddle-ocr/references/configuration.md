@@ -206,7 +206,7 @@ Controls `recognizeDocument()`. It does not affect `recognize()` or `detect()`.
 | `formulas`            | `boolean`               | `true`  | Read formulas as LaTeX (41 MB)                                          |
 | `scripts`             | `DocumentScript[]`      | `[]`    | Presets, or `"hebrew"`, that also read every line (one model per entry) |
 
-Per call, `RecognizeDocumentOptions` takes the four stage switches, `includeFurniture` (default `false`), and `unwarp`. Model overrides in `model`: `layout`, `orientation`, `textlineOrientation`, `table`, `accurateTable`, `tableCells`, `formulaEncoder`, `formulaDecoder`, `formulaDecoderWithPast`, and `formulaTokenizer`. A `formulaDecoder` given without `formulaDecoderWithPast` decodes without a cache. `layout: LAYOUT_V4_MODEL_URL` picks PP-DocLayoutV4 (137 MB); V3 stays the default because tables scored lower with V4.
+Per call, `RecognizeDocumentOptions` takes the stage switches, `includeFurniture` (default `false`), `unwarp`, and two hooks: `textLines({ canvas, sameFrame, regions, formulasRead })` returns the text lines instead of the detector (a line with `text` keeps it; the recognizer reads the rest), and `readFormula({ region, regions })` returns `false` to read a formula region as text. Model overrides in `model`: `layout`, `orientation`, `textlineOrientation`, `table`, `accurateTable`, `tableCells`, `formulaEncoder`, `formulaDecoder`, `formulaDecoderWithPast`, and `formulaTokenizer`. A `formulaDecoder` given without `formulaDecoderWithPast` decodes without a cache. `layout: LAYOUT_V4_MODEL_URL` picks PP-DocLayoutV4 (137 MB); V3 stays the default because tables scored lower with V4.
 
 ## `RecognizeOptions` (per-call)
 
