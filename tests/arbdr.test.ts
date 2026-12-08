@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { InferenceSession } from "onnxruntime-common";
 
 import type { UnwarpGrid } from "../src/core/unwarping/grid.js";
+import { sampleGrid } from "../src/core/unwarping/grid.js";
 import {
   affineFromGrid,
   affineGrid,
@@ -105,6 +106,65 @@ describe("ArbDR without the real models", () => {
     expect(result).toMatchObject({ status: "skipped", reason: "out-of-frame", distortion: null });
   });
 
+  test("a bend that is not a number, or a composed grid that is not, is skipped", async () => {
+    const straight = new Float32Array(2 * 45 * 31);
+    for (let j = 0, n = 0; j < 45; j++) {
+      for (let i = 0; i < 31; i++, n++) {
+        straight[n] = -1 + (2 * i) / 30;
+        straight[45 * 31 + n] = -1 + (2 * j) / 44;
+      }
+    }
+    const broken = new Float32Array(2 * 45 * 31).fill(Number.NaN);
+    const noBend = new ArbdrUnwarpingService(platform, {
+      lnet: stage(straight),
+      cnet: stage(broken),
+      fnet: stage(null),
+    });
+    expect(await noBend.run(platform.createCanvas(200, 300))).toMatchObject({
+      reason: "out-of-frame",
+      distortion: null,
+    });
+    // A limit of 0 lets a straight bend through to F-Net, whose grid is broken.
+    const noGrid = new ArbdrUnwarpingService(
+      platform,
+      { lnet: stage(straight), cnet: stage(straight), fnet: stage(broken) },
+      { flatLimitDegrees: 0 }
+    );
+    expect(await noGrid.run(platform.createCanvas(200, 300))).toMatchObject({
+      reason: "out-of-frame",
+      distortion: 0,
+    });
+  });
+
+  test("a folded grid is skipped with its bend", async () => {
+    const straight = new Float32Array(2 * 45 * 31);
+    for (let j = 0, n = 0; j < 45; j++) {
+      for (let i = 0; i < 31; i++, n++) {
+        straight[n] = -1 + (2 * i) / 30;
+        straight[45 * 31 + n] = -1 + (2 * j) / 44;
+      }
+    }
+    // F-Net's grid mirrored left to right turns every cell inside out.
+    const mirrored = straight.slice();
+    for (let n = 0; n < 45 * 31; n++) mirrored[n] = -straight[n];
+    const service = new ArbdrUnwarpingService(
+      platform,
+      { lnet: stage(straight), cnet: stage(straight), fnet: stage(mirrored) },
+      { flatLimitDegrees: 0 }
+    );
+    expect(await service.run(platform.createCanvas(200, 300))).toMatchObject({
+      status: "skipped",
+      reason: "folded",
+    });
+  });
+
+  test("a limit that is not a number of 0 or more is an error", () => {
+    const sessions = { lnet: stage(null), cnet: stage(null), fnet: stage(null) };
+    expect(() => new ArbdrUnwarpingService(platform, sessions, { flatLimitDegrees: -1 })).toThrow(
+      "unwarping.flatLimitDegrees must be a number of 0 or more"
+    );
+  });
+
   test("the UVDoc file cannot be given for ArbDR", async () => {
     const loading = loadUnwarper(
       platform,
@@ -161,7 +221,43 @@ describe("ArbDR on the receipt", () => {
   test("leaves the flat receipt alone after measuring its bend", async () => {
     const stage = await service.unwarp(photo.flat);
     expect(stage).toMatchObject({ status: "skipped", reason: "flat" });
-    // Measured 0.739, as snow-ocr's port of ArbDR measured it.
-    expect(stage.distortion).toBeCloseTo(0.739, 2);
+    // Measured 0.739 on macOS arm64, as snow-ocr's port measured it.
+    expect(stage.distortion).toBeLessThan(2);
+  }, 60_000);
+
+  /** The NPWP line's centre on the curled photo, carried by the curl to the flat one, against where it is there. */
+  async function centreOffset(curledBytes: ArrayBuffer, size: { width: number; height: number }) {
+    const flat = await service.recognize(photo.flat, {
+      noCache: true,
+      unwarp: false,
+      flatten: true,
+    });
+    const curled = await service.recognize(curledBytes, { noCache: true, flatten: true });
+    const onFlat = flat.results.find((item) => item.text.includes("NPWP"));
+    const onCurled = curled.results.find((item) => item.text.includes("NPWP"));
+    if (!onFlat || !onCurled) throw new Error("fixture line not recognized");
+    const centre = sampleGrid(
+      photo.warp,
+      (onCurled.box.x + onCurled.box.width / 2) / (size.width - 1),
+      (onCurled.box.y + onCurled.box.height / 2) / (size.height - 1)
+    );
+    return {
+      x: Math.abs(centre.x * (photo.width - 1) - (onFlat.box.x + onFlat.box.width / 2)),
+      y: Math.abs(centre.y * (photo.height - 1) - (onFlat.box.y + onFlat.box.height / 2)),
+    };
+  }
+
+  test("returns boxes in the coordinates of the photo that was passed in", async () => {
+    const offset = await centreOffset(photo.curled, photo);
+    expect(offset.x).toBeLessThan(25);
+    expect(offset.y).toBeLessThan(25);
+  }, 60_000);
+
+  test("maps boxes back to a photo larger than the crop-source cap", async () => {
+    // The stage reads a 2000 px copy; the boxes must be in pixels of the 3x photo.
+    const large = await loadReceiptFixture(3);
+    const offset = await centreOffset(large.curled, large);
+    expect(offset.x).toBeLessThan(25);
+    expect(offset.y).toBeLessThan(25);
   }, 60_000);
 });

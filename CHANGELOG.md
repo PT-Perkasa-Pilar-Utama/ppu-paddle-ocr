@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed, so a tilted flat page no longer counts as bent: flat pages measured
   about 0.7 degrees, photos 3.9, and `flatLimitDegrees` defaults to 2 for it.
   UVDoc stays the default. On the synthetic curl of `assets/receipt.jpg`,
-  ArbDR read 97.4% of the characters against 98.2% for UVDoc.
+  ArbDR read 97.4% of the characters against 98.2% for UVDoc. It is tested
+  with onnxruntime-node and onnxruntime-web (WASM), not with WebGPU or on
+  React Native, and the CLI and REST server have no switch for it yet.
 - **Playground: documents, Markdown and PDFs.** A Document pipeline option
   downloads the document models in the background, into the browser cache,
   with progress in the top bar, so plain OCR keeps working meanwhile. Recognize

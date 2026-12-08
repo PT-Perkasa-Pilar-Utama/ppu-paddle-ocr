@@ -126,7 +126,11 @@ export type UnwarpResult =
       canvas: CoreCanvas;
       /** Maps positions on `canvas` back to the input photo. */
       mapping: UnwarpMapping;
-      /** Grid distortion of the input, in degrees. */
+      /**
+       * How bent the input measured, in degrees: UVDoc's grid distortion, or
+       * ArbDR's bend after scale and rotation are removed. The two are not
+       * on one scale.
+       */
       distortion: number;
     }
   | {
@@ -135,7 +139,7 @@ export type UnwarpResult =
       reason: UnwarpSkipReason;
       /** The input, unchanged. */
       canvas: CoreCanvas;
-      /** Grid distortion of the input, in degrees; null when the model did not run. */
+      /** As for a flattened page; null when it was not measured. */
       distortion: number | null;
     };
 
