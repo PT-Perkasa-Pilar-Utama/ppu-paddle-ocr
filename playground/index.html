@@ -866,25 +866,6 @@
         margin: 0 0 0.75rem;
       }
 
-      .pdf-page-picker {
-        position: absolute;
-        top: 0.6rem;
-        right: 0.6rem;
-        z-index: 2;
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        font-size: 0.7rem;
-        color: var(--text-secondary);
-      }
-      .pdf-page-picker[hidden] {
-        display: none;
-      }
-      .pdf-page-picker select {
-        width: auto;
-        min-width: 4.5rem;
-      }
-
       .markdown-preview {
         font-size: 0.85rem;
         line-height: 1.55;
@@ -1131,6 +1112,109 @@
 
       .overlay-canvas {
         pointer-events: none;
+      }
+
+      /* Fit: both canvases centered and scaled down to the panel. */
+      .canvas-stage {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      /* Zoomed: the stage takes the zoomed page size and the container scrolls. */
+      .canvas-container.zoomed {
+        display: block !important;
+        overflow: auto;
+        overscroll-behavior: contain;
+        cursor: grab;
+      }
+      .canvas-container.zoomed.panning {
+        cursor: grabbing;
+      }
+      .canvas-container.zoomed .canvas-stage {
+        position: relative;
+        inset: auto;
+        display: block;
+        margin: auto;
+      }
+      .canvas-container.zoomed canvas {
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+      }
+
+      .canvas-tools {
+        position: absolute;
+        top: 0.6rem;
+        right: 0.6rem;
+        z-index: 11;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.35rem;
+        max-width: 62%;
+      }
+      .canvas-tools[hidden] {
+        display: none;
+      }
+      .tool-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.25rem 0.5rem;
+        padding: 0.2rem 0.5rem;
+        background: var(--bg-card);
+        border: 1px solid var(--text-primary);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.6rem;
+        color: var(--text-secondary);
+        box-shadow: 2px 2px 0 0 var(--text-primary);
+      }
+      .zoom-row button,
+      .canvas-pager button {
+        min-width: 1.4rem;
+        padding: 0 0.35rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-xs);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: inherit;
+        cursor: pointer;
+      }
+      .canvas-pager button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #zoom-label {
+        min-width: 2.8rem;
+        text-align: center;
+        align-self: center;
+      }
+
+      .canvas-pager {
+        position: absolute;
+        bottom: 0.6rem;
+        left: 50%;
+        z-index: 11;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.15rem 0.3rem;
+        background: var(--bg-card);
+        border: 1px solid var(--text-primary);
+        box-shadow: 2px 2px 0 0 var(--text-primary);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.65rem;
+        color: var(--text-secondary);
+      }
+      .canvas-pager[hidden] {
+        display: none;
       }
 
       .loading-overlay {
@@ -2221,10 +2305,14 @@
         <div class="canvas-area" id="image-view">
           <div class="canvas-panel" id="result-panel">
             <div class="canvas-label">Image Input</div>
-            <label class="pdf-page-picker" id="pdf-page-picker" hidden>
-              Page
-              <select id="pdf-page" class="input-field"></select>
-            </label>
+            <div class="canvas-tools" id="canvas-tools" hidden>
+              <div class="tool-row zoom-row" role="group" aria-label="Zoom">
+                <button type="button" id="zoom-out" aria-label="Zoom out">-</button>
+                <span id="zoom-label" aria-live="polite">100%</span>
+                <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+                <button type="button" id="zoom-fit">Fit</button>
+              </div>
+            </div>
             <div class="placeholder" id="result-placeholder">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -2307,8 +2395,15 @@
               </button>
             </div>
             <div class="canvas-container" id="canvas-container" style="display: none">
-              <canvas id="result-canvas"></canvas>
-              <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+              <div class="canvas-stage" id="canvas-stage">
+                <canvas id="result-canvas"></canvas>
+                <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+              </div>
+            </div>
+            <div class="canvas-pager" id="canvas-pager" hidden>
+              <button type="button" id="btn-prev-page" aria-label="Previous page">&lt;</button>
+              <span id="page-label"></span>
+              <button type="button" id="btn-next-page" aria-label="Next page">&gt;</button>
             </div>
             <div class="timing-badge" id="timing-badge"></div>
           </div>
@@ -2669,8 +2764,13 @@
       const cfgDocument = document.getElementById("cfg-document");
       const cfgDocumentHelp = document.getElementById("cfg-document-help");
       const placeholderText = document.getElementById("placeholder-text");
-      const pdfPagePicker = document.getElementById("pdf-page-picker");
-      const pdfPageSelect = document.getElementById("pdf-page");
+      const canvasTools = document.getElementById("canvas-tools");
+      const canvasStage = document.getElementById("canvas-stage");
+      const zoomLabel = document.getElementById("zoom-label");
+      const canvasPager = document.getElementById("canvas-pager");
+      const pageLabel = document.getElementById("page-label");
+      const btnPrevPage = document.getElementById("btn-prev-page");
+      const btnNextPage = document.getElementById("btn-next-page");
       const tabBtnMarkdown = document.getElementById("tab-btn-markdown");
       const markdownPreview = document.getElementById("markdown-preview");
       const markdownSource = document.getElementById("markdown-source");
@@ -3485,7 +3585,7 @@
         }
         if (pdfReading) return;
         loadedPdf = null;
-        pdfPagePicker.hidden = true;
+        canvasPager.hidden = true;
         hideMarkdown();
         setStatus("loading", "Loading Image…");
         setMobileView("image");
@@ -3517,6 +3617,8 @@
 
           canvasContainer.style.display = "flex";
           resultPlaceholder.style.display = "none";
+          zoomFit();
+          canvasTools.hidden = false;
           // An image is worth more screen than the sample list is.
           if (sampleDock) sampleDock.open = false;
           URL.revokeObjectURL(url);
@@ -3589,6 +3691,93 @@
         folded: "The page is folded too sharply to flatten, so it was read as photographed.",
         "out-of-frame": "Most of the page lies outside the photo, so it was read as photographed.",
       };
+
+      // -- Zoom --
+      // null fits the page to the panel; a number is CSS pixels per page pixel.
+      let zoom = null;
+      const ZOOM_MIN = 0.1;
+      const ZOOM_MAX = 8;
+      const ZOOM_STEP = 1.25;
+
+      function fitScale() {
+        if (!resultCanvas.width) return 1;
+        const r = canvasContainer.getBoundingClientRect();
+        return Math.min(1, r.width / resultCanvas.width, r.height / resultCanvas.height);
+      }
+
+      function applyZoom() {
+        const zoomed = zoom !== null;
+        canvasContainer.classList.toggle("zoomed", zoomed);
+        canvasStage.style.width = zoomed ? `${Math.round(resultCanvas.width * zoom)}px` : "";
+        canvasStage.style.height = zoomed ? `${Math.round(resultCanvas.height * zoom)}px` : "";
+        zoomLabel.textContent = `${Math.round((zoomed ? zoom : fitScale()) * 100)}%`;
+      }
+
+      /** Zoom by `factor`, keeping the point under (cx, cy) in the container still. */
+      function zoomBy(factor, cx, cy) {
+        const before = zoom ?? fitScale();
+        const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, before * factor));
+        const r = canvasContainer.getBoundingClientRect();
+        const px = cx ?? r.width / 2;
+        const py = cy ?? r.height / 2;
+        // The page point under the cursor, in page pixels, before the change.
+        const stage = canvasStage.getBoundingClientRect();
+        const ux = (r.left + px - stage.left) / before;
+        const uy = (r.top + py - stage.top) / before;
+        zoom = next;
+        applyZoom();
+        const after = canvasStage.getBoundingClientRect();
+        canvasContainer.scrollLeft += after.left + ux * next - (r.left + px);
+        canvasContainer.scrollTop += after.top + uy * next - (r.top + py);
+      }
+
+      function zoomFit() {
+        zoom = null;
+        applyZoom();
+      }
+
+      document.getElementById("zoom-in").addEventListener("click", () => zoomBy(ZOOM_STEP));
+      document.getElementById("zoom-out").addEventListener("click", () => zoomBy(1 / ZOOM_STEP));
+      document.getElementById("zoom-fit").addEventListener("click", zoomFit);
+      // Ctrl or Cmd + wheel, and a trackpad pinch, which browsers send as ctrl + wheel.
+      canvasContainer.addEventListener(
+        "wheel",
+        (e) => {
+          if (!e.ctrlKey && !e.metaKey) return;
+          e.preventDefault();
+          const r = canvasContainer.getBoundingClientRect();
+          zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX - r.left, e.clientY - r.top);
+        },
+        { passive: false }
+      );
+      // Drag to pan when zoomed.
+      let pan = null;
+      canvasContainer.addEventListener("pointerdown", (e) => {
+        if (zoom === null || e.button !== 0) return;
+        pan = {
+          x: e.clientX,
+          y: e.clientY,
+          left: canvasContainer.scrollLeft,
+          top: canvasContainer.scrollTop,
+        };
+        canvasContainer.setPointerCapture(e.pointerId);
+        canvasContainer.classList.add("panning");
+      });
+      canvasContainer.addEventListener("pointermove", (e) => {
+        if (!pan) return;
+        canvasContainer.scrollLeft = pan.left - (e.clientX - pan.x);
+        canvasContainer.scrollTop = pan.top - (e.clientY - pan.y);
+      });
+      for (const type of ["pointerup", "pointercancel"]) {
+        canvasContainer.addEventListener(type, () => {
+          pan = null;
+          canvasContainer.classList.remove("panning");
+        });
+      }
+      // The fit percentage follows the panel's size.
+      window.addEventListener("resize", () => {
+        if (zoom === null) applyZoom();
+      });
 
       // -- Document pipeline: blocks, Markdown and PDFs --
       /** Render resolution of PDF pages. 150 dpi keeps a page under 2,000 px. */
@@ -3720,6 +3909,8 @@
       let pdfPages = [];
       let pdfReading = false;
       let pdfStop = false;
+      // Index in pdfPages of the page on screen.
+      let shownPage = 0;
 
       const nextPaint = () =>
         new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -3834,6 +4025,8 @@
         resultCanvas.getContext("2d").putImageData(new ImageData(data, width, height), 0, 0);
         canvasContainer.style.display = "flex";
         resultPlaceholder.style.display = "none";
+        applyZoom();
+        canvasTools.hidden = false;
       }
 
       async function readDocumentImage() {
@@ -3889,7 +4082,9 @@
         loadedImage = null;
         loadedPdf = null;
         btnProcess.disabled = true;
-        pdfPagePicker.hidden = true;
+        canvasPager.hidden = true;
+        canvasTools.hidden = true;
+        zoom = null;
         resultsList.replaceChildren();
         resultsTitle.style.display = "none";
         confFilterRow.style.display = "none";
@@ -3930,8 +4125,21 @@
         }
         resultCanvas.getContext("2d").drawImage(bitmap, 0, 0);
         bitmap.close();
+        applyZoom();
         drawBlocks(page.blocks);
         renderBlockList(page.blocks);
+        shownPage = index;
+        updatePager();
+      }
+
+      /** The pager shows the page on screen; it is off while pages are read. */
+      function updatePager() {
+        canvasPager.hidden = pdfPages.length === 0;
+        if (canvasPager.hidden) return;
+        const { pageNumber } = pdfPages[shownPage].page;
+        pageLabel.textContent = `${pageNumber} of ${loadedPdf?.pageCount ?? pdfPages.length}`;
+        btnPrevPage.disabled = pdfReading || shownPage === 0;
+        btnNextPage.disabled = pdfReading || shownPage === pdfPages.length - 1;
       }
 
       /** Read the PDF page by page; each page shows when it is done. */
@@ -3940,8 +4148,8 @@
         pdfReading = true;
         pdfStop = false;
         pdfPages = [];
-        pdfPageSelect.replaceChildren();
-        pdfPagePicker.hidden = true;
+        shownPage = 0;
+        canvasPager.hidden = true;
         hideMarkdown();
         btnProcess.textContent = "Stop";
         btnProcess.disabled = false;
@@ -3970,12 +4178,8 @@
               resultCanvas.toBlob(resolve, "image/jpeg", 0.85)
             );
             pdfPages.push({ page, image });
-            const option = document.createElement("option");
-            option.value = String(pdfPages.length - 1);
-            option.textContent = `${page.pageNumber} of ${pageCount}`;
-            pdfPageSelect.append(option);
-            pdfPageSelect.value = option.value;
-            pdfPagePicker.hidden = false;
+            shownPage = pdfPages.length - 1;
+            updatePager();
             drawBlocks(page.blocks);
             renderBlockList(page.blocks);
             jsonResult.textContent = JSON.stringify(
@@ -4000,6 +4204,7 @@
           documentReads -= 1;
           releaseRetiredServices();
           pdfReading = false;
+          updatePager();
           btnProcess.textContent = "▶ Recognize";
           refreshProcessButton();
           btnUpload.disabled = false;
@@ -4007,8 +4212,11 @@
         }
       }
 
-      pdfPageSelect.addEventListener("change", () => {
-        if (!pdfReading) void showPdfPage(Number(pdfPageSelect.value));
+      btnPrevPage.addEventListener("click", () => {
+        if (!pdfReading && shownPage > 0) void showPdfPage(shownPage - 1);
+      });
+      btnNextPage.addEventListener("click", () => {
+        if (!pdfReading && shownPage < pdfPages.length - 1) void showPdfPage(shownPage + 1);
       });
 
       btnCopyMarkdown.addEventListener("click", async () => {
