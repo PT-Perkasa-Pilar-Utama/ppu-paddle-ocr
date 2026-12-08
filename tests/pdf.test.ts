@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import type { DocumentPage, DocumentPageResult } from "../src/index.js";
 import { PaddleOcrService } from "../src/index.js";
-import { countPdfPages, recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
+import { countPdfPages, finishPages, recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
 import type { PdfChar } from "../src/pdf/pdf-char.js";
 import { readTextLayer } from "../src/pdf/text-layer.js";
 import type { PdfImage } from "./pdf-fixture.js";
@@ -118,6 +118,21 @@ describe("a recognizer wrapper", () => {
     expect(page?.pageNumber).toBe(2);
     expect(page?.source).toBe("text-layer");
     expect(page && "textSource" in page).toBe(false);
+  });
+
+  test("rejects a page listed twice", async () => {
+    await expect(recognizePdf(wrapper, pdf, { pages: [1, 2, 1] })).rejects.toThrow(
+      "pages lists page 1 more than once."
+    );
+  });
+
+  test("chunks read separately and finished together match one read", async () => {
+    const chunks = [[1, 2], [3]];
+    const parts = [];
+    for (const pages of chunks) {
+      for await (const page of recognizePdfStream(wrapper, pdf, { pages })) parts.push(page);
+    }
+    expect(finishPages(parts, false)).toEqual(await recognizePdf(wrapper, pdf));
   });
 
   test("rejects a page that is not in the PDF", async () => {
