@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.10.0] - 2026-12-08
+
 ### Added
 
 - **ArbDR page unwarping:** `unwarping: { enabled: true, method: "arbdr" }`
