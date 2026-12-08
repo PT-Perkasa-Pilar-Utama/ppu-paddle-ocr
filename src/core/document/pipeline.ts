@@ -98,7 +98,7 @@ function pickStage<T>(
   return wanted ? stage : null;
 }
 
-function isInFormula(item: RecognitionResult, box: Box): boolean {
+function isInFormula(item: { box: Box }, box: Box): boolean {
   return shareInside(item.box, box) >= FORMULA_TEXT_SHARE;
 }
 
@@ -298,7 +298,10 @@ export class DocumentPipeline {
       ? await options.textLines({ ...page, canvas })
       : (await source.detect(canvas)).map((box) => ({ box }));
     if (options.textLines) checkLines(found);
-    const lines = found.filter((line) => !isKnown(line.box, known));
+    // A caller's detector sees the formulas, which are painted over only here.
+    const lines = found.filter(
+      (line) => !isKnown(line.box, known) && !formulasRead.some((box) => isInFormula(line, box))
+    );
     const given = lines.filter((line): line is RecognitionResult => line.text !== undefined);
     const boxes = lines.filter((line) => line.text === undefined).map((line) => line.box);
 
