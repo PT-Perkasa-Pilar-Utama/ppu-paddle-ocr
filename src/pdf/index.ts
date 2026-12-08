@@ -56,6 +56,13 @@ export type RecognizePdfOptions = RecognizeDocumentOptions & {
   password?: string;
 
   /**
+   * Page numbers to read, from 1, in the order given. Other pages are not
+   * rendered. Use {@link countPdfPages} to split a PDF between processes.
+   * @default every page
+   */
+  pages?: readonly number[];
+
+  /**
    * pdfium's WebAssembly file, as bytes or a URL. By default Node, Bun and Deno
    * read it from the installed package, and browsers fetch it from jsDelivr.
    * Only the first call's value is used.
@@ -77,13 +84,24 @@ export type PdfPageResult = DocumentResult & {
   source: "text-layer" | "ocr";
 };
 
-/** The part of a service this module needs, so it works with every platform's service. */
-export type DocumentRecognizer = {
-  recognizeDocumentPage: (
-    page: DocumentPage,
-    options?: RecognizeDocumentOptions
-  ) => Promise<DocumentPageResult>;
+/**
+ * The part of a service this module needs, so it works with every platform's
+ * service. A wrapper can return more fields than {@link DocumentPageResult}:
+ * each page yields them, except `textSource`.
+ */
+export type DocumentRecognizer<T extends DocumentPageResult = DocumentPageResult> = {
+  recognizeDocumentPage: (page: DocumentPage, options?: RecognizeDocumentOptions) => Promise<T>;
 };
+
+/**
+ * One page, with the extra fields of the recognizer's result. `pageNumber`,
+ * `width`, `height` and `source` replace fields of the same name.
+ */
+export type PdfPage<T extends DocumentPageResult = DocumentPageResult> = Omit<
+  T,
+  "textSource" | keyof PdfPageResult
+> &
+  PdfPageResult;
 
 let shared: Promise<WrappedPdfiumModule> | null = null;
 
@@ -145,23 +163,41 @@ async function openPdf(
   return new PdfFile(await getPdfium(options.pdfiumWasm), bytes, options.password ?? "");
 }
 
+/** The 0-based indexes of the pages to read. */
+function pageIndexes(pages: readonly number[] | undefined, pageCount: number): number[] {
+  if (!pages) return Array.from({ length: pageCount }, (_, index) => index);
+  const bad = pages.find((page) => !Number.isInteger(page) || page < 1 || page > pageCount);
+  if (bad !== undefined) {
+    throw new Error(`pages must be whole numbers from 1 to ${pageCount}, got ${bad}.`);
+  }
+  return pages.map((page) => page - 1);
+}
+
 /**
  * Read a PDF page by page, yielding each page when it is done. Only one
  * rendered page is in memory at a time. A page that fails ends the stream.
  *
- * @param service - An initialized service with `document: { enabled: true }`.
+ * @param service - An initialized service with `document: { enabled: true }`,
+ *   or a wrapper around one whose extra result fields each page passes on.
  */
-export async function* recognizePdfStream(
-  service: DocumentRecognizer,
+export async function* recognizePdfStream<T extends DocumentPageResult = DocumentPageResult>(
+  service: DocumentRecognizer<T>,
   pdf: ArrayBuffer | Uint8Array,
   options: RecognizePdfOptions = {}
-): AsyncGenerator<PdfPageResult> {
-  const { dpi = DEFAULT_DPI, textLayer = "auto", password, pdfiumWasm, ...perPage } = options;
+): AsyncGenerator<PdfPage<T>> {
+  const {
+    dpi = DEFAULT_DPI,
+    textLayer = "auto",
+    password,
+    pdfiumWasm,
+    pages,
+    ...perPage
+  } = options;
   if (!(dpi > 0)) throw new Error(`dpi must be a positive number, got ${dpi}.`);
 
   const file = await openPdf(pdf, { password, pdfiumWasm });
   try {
-    for (let index = 0; index < file.pageCount; index++) {
+    for (const index of pageIndexes(pages, file.pageCount)) {
       const { data, width, height, chars } = file.readPage(index, dpi);
       const layer = textLayer === "auto" ? readTextLayer(chars) : null;
       const result = await service.recognizeDocumentPage(
@@ -181,7 +217,9 @@ export async function* recognizePdfStream(
       );
       const { textSource, ...page } = result;
       const source = textSource === "known" ? "text-layer" : "ocr";
-      yield { ...page, pageNumber: index + 1, width, height, source };
+      // SAFETY: the spread keeps every field of T but textSource, and the page
+      // fields after it replace their namesakes, which is what PdfPage<T> says.
+      yield { ...page, pageNumber: index + 1, width, height, source } as PdfPage<T>;
     }
   } finally {
     file.close();
@@ -195,12 +233,12 @@ export async function* recognizePdfStream(
  * and gives headings one scale of levels. The stream sees one page at a time,
  * so it does neither.
  */
-export async function recognizePdf(
-  service: DocumentRecognizer,
+export async function recognizePdf<T extends DocumentPageResult = DocumentPageResult>(
+  service: DocumentRecognizer<T>,
   pdf: ArrayBuffer | Uint8Array,
   options?: RecognizePdfOptions
-): Promise<PdfPageResult[]> {
-  const pages: PdfPageResult[] = [];
+): Promise<PdfPage<T>[]> {
+  const pages: PdfPage<T>[] = [];
   for await (const page of recognizePdfStream(service, pdf, options)) pages.push(page);
   return finishPages(pages, options?.includeFurniture);
 }
