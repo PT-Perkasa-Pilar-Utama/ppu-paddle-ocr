@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **PDF page range:** `recognizePdf` and `recognizePdfStream` take
+  `pages: [5, 6, 7]`, page numbers from 1. Only those pages are rendered and
+  read, in the order given, so several processes can share one PDF.
+- **Typed PDF pass-through:** a recognizer passed to the PDF reader can return
+  more fields than `DocumentPageResult`. Each page now carries them in its type
+  (`PdfPage<T>`); before, they were passed on but untyped.
+
 ## [6.9.0] - 2026-12-05
 
 ### Added

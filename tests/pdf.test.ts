@@ -4,6 +4,7 @@
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import type { DocumentPage, DocumentPageResult } from "../src/index.js";
 import { PaddleOcrService } from "../src/index.js";
 import { countPdfPages, recognizePdf, recognizePdfStream } from "../src/pdf/index.js";
 import type { PdfChar } from "../src/pdf/pdf-char.js";
@@ -75,6 +76,57 @@ test("countPdfPages counts pages and rejects a damaged file", async () => {
   const page = { content: text(72, 700, "Page") };
   expect(await countPdfPages(buildPdf([page, page, page]))).toBe(3);
   await expect(countPdfPages(new Uint8Array([1, 2, 3]))).rejects.toThrow("could not be opened");
+});
+
+describe("a recognizer wrapper", () => {
+  const pdf = buildPdf(["One", "Two", "Three"].map((word) => ({ content: text(72, 700, word) })));
+  /** Reads each page as its text layer, and adds the field `rendered`. */
+  const wrapper = {
+    rendered: [] as string[],
+    recognizeDocumentPage: async (page: DocumentPage) => {
+      const words = (page.knownText ?? []).map((item) => item.text).join(" ");
+      wrapper.rendered.push(words);
+      const result: DocumentPageResult = {
+        markdown: words,
+        text: words,
+        blocks: [],
+        rotation: 0,
+        skew: 0,
+        textSource: "known",
+      };
+      return { ...result, words: words.length, pageNumber: 99 };
+    },
+  };
+
+  test("renders only the pages asked for, in that order", async () => {
+    wrapper.rendered = [];
+    const pages = await recognizePdf(wrapper, pdf, { pages: [3, 1] });
+    expect(wrapper.rendered).toEqual(["Three", "One"]);
+    expect(pages.map((page) => [page.pageNumber, page.text])).toEqual([
+      [3, "Three"],
+      [1, "One"],
+    ]);
+  });
+
+  test("passes the wrapper's own fields on, except those the reader sets", async () => {
+    const pages = [];
+    for await (const page of recognizePdfStream(wrapper, pdf, { pages: [2] })) pages.push(page);
+    const [page] = pages;
+    // Typed: `words` is the wrapper's number, and `textSource` is gone.
+    const words: number | undefined = page?.words;
+    expect(words).toBe(3);
+    expect(page?.pageNumber).toBe(2);
+    expect(page?.source).toBe("text-layer");
+    expect(page && "textSource" in page).toBe(false);
+  });
+
+  test("rejects a page that is not in the PDF", async () => {
+    for (const bad of [0, 4, 1.5]) {
+      await expect(recognizePdf(wrapper, pdf, { pages: [1, bad] })).rejects.toThrow(
+        `pages must be whole numbers from 1 to 3, got ${bad}.`
+      );
+    }
+  });
 });
 
 test("a failed pdfium download is reported, and the next call tries again", async () => {

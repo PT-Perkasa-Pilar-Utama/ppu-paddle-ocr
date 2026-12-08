@@ -623,7 +623,7 @@ for await (const page of recognizePdfStream(service, pdfBytes, { dpi: 150 })) {
 }
 ```
 
-Each page uses the PDF's own text where it can, and OCR for the rest; `source` is `"text-layer"` or `"ocr"`. Set `textLayer: "never"` for OCR only, `password` for an encrypted file, and `dpi` for the render size (default 200). In browsers, pass `pdfiumWasm` to avoid loading pdfium from jsDelivr.
+Each page uses the PDF's own text where it can, and OCR for the rest; `source` is `"text-layer"` or `"ocr"`. Set `textLayer: "never"` for OCR only, `password` for an encrypted file, `dpi` for the render size (default 200), and `pages: [3, 4]` to read only those pages. In browsers, pass `pdfiumWasm` to avoid loading pdfium from jsDelivr.
 
 ## Processing Engine
 

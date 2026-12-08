@@ -171,7 +171,7 @@ import { recognizePdf } from "ppu-paddle-ocr/pdf"; // needs @embedpdf/pdfium; no
 const service = new PaddleOcrService({ document: { enabled: true } });
 await service.initialize();
 const page = await service.recognizeDocument(imageBuffer); // { markdown, text, blocks, rotation }
-const pdfPages = await recognizePdf(service, pdfBytes); // adds pageNumber, width, height, source
+const pdfPages = await recognizePdf(service, pdfBytes, { pages: [1, 2] }); // adds pageNumber, width, height, source; `pages` is optional
 await service.destroy();
 ```
 
