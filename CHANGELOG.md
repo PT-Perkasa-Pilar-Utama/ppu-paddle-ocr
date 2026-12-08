@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `recognizeDocumentPage()` take `textLines`, which gives the page's text lines
   instead of the text detector, and `readFormula`, which can skip the formula
   reader for a region. A line returned with text keeps it; the recognizer reads
-  only the others. This lets a second OCR engine work inside the pipeline
-  without replacing private members.
+  only the others. Lines on a formula that was read as LaTeX are dropped, so
+  the formula does not come back as text too. This lets a second OCR engine
+  work inside the pipeline without replacing private members.
 - **Unwarping limits:** `unwarping: { flatLimitDegrees, skipLandscape }`.
   Flat pages measured a grid distortion of 1.3 degrees at the median and
   about 2.5 at the 95th percentile, above the fixed limit of 1, so unwarping
@@ -39,7 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carry the measured `distortion`.
 - **PDF page range:** `recognizePdf` and `recognizePdfStream` take
   `pages: [5, 6, 7]`, page numbers from 1. Only those pages are rendered and
-  read, in the order given, so several processes can share one PDF.
+  read, in the order given, so several processes can share one PDF. A page
+  listed twice is an error. `finishPages`, now exported from
+  `ppu-paddle-ocr/pdf`, labels repeated headers and footers and levels headings
+  once over the merged pages, as `recognizePdf` does for one read.
 - **Typed PDF pass-through:** a recognizer passed to the PDF reader can return
   more fields than `DocumentPageResult`. Each page now carries them in its type
   (`PdfPage<T>`); before, they were passed on but untyped.
@@ -54,7 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sets the cache step, and `FORMULA_MODEL` has a `decoderWithPast` URL. A
   `model.formulaDecoder` given without `formulaDecoderWithPast` decodes without
   a cache, so code that passes `FORMULA_MODEL.decoder` by hand should also pass
-  `FORMULA_MODEL.decoderWithPast`, or it reads at the old speed.
+  `FORMULA_MODEL.decoderWithPast`, or it reads at the old speed. The int8
+  model is tested with onnxruntime-node and onnxruntime-web (WASM), but not
+  with WebGPU or on React Native.
 
 ## [6.9.0] - 2026-12-05
 
