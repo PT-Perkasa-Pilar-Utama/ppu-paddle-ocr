@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ArbDR page unwarping:** `unwarping: { enabled: true, method: "arbdr" }`
+  flattens with ArbDR (Wang et al., IEEE TMM 2026, Apache-2.0) in its fast
+  mode: three models of about 32 MB each. On 130 DocUNet photos read by
+  snow-ocr, it scored 0.8603 word F1 against 0.7794 for UVDoc on every photo,
+  at about twice UVDoc's time (0.41 s per photo on 4 CPU threads). Its flat
+  check is the bend of its second stage, after scale and rotation are
+  removed, so a tilted flat page no longer counts as bent: flat pages measured
+  about 0.7 degrees, photos 3.9, and `flatLimitDegrees` defaults to 2 for it.
+  UVDoc stays the default. On the synthetic curl of `assets/receipt.jpg`,
+  ArbDR read 97.4% of the characters against 98.2% for UVDoc.
 - **Playground: documents, Markdown and PDFs.** A Document pipeline option
   downloads the document models in the background, into the browser cache,
   with progress in the top bar, so plain OCR keeps working meanwhile. Recognize

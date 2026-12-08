@@ -2,6 +2,7 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import type { InferenceSession } from "onnxruntime-common";
+import type { PageUnwarper } from "./unwarping/unwarping.service.js";
 import type { RecognizeOptions } from "../interface.js";
 
 /**
@@ -90,7 +91,7 @@ export class ImageCache {
 }
 
 /** What a cached result depends on besides the image: a model session or a dictionary. */
-export type CacheOwner = InferenceSession | readonly string[];
+export type CacheOwner = InferenceSession | readonly string[] | PageUnwarper;
 
 const identities = new WeakMap<CacheOwner, number>();
 let nextIdentity = 1;

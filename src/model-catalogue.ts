@@ -34,6 +34,19 @@ export const DICT_BASE_URL = "https://huggingface.co/snowfluke/ppu-paddle-ocr-mo
  */
 export const UNWARPING_MODEL_URL: string = `${MODEL_BASE_URL}/correction/UVDoc_grid.onnx`;
 
+/** The files of ArbDR. */
+export type ArbdrModelUrls = Readonly<{ lnet: string; cnet: string; fnet: string }>;
+
+/**
+ * ArbDR (Apache-2.0), for `unwarping: { method: "arbdr" }`: three models of
+ * about 32 MB each. L-Net finds the page, C-Net its bend, F-Net one correction.
+ */
+export const ARBDR_MODEL: ArbdrModelUrls = {
+  lnet: `${MODEL_BASE_URL}/correction/ArbDR_lnet.onnx`,
+  cnet: `${MODEL_BASE_URL}/correction/ArbDR_cnet.onnx`,
+  fnet: `${MODEL_BASE_URL}/correction/ArbDR_fnet.onnx`,
+};
+
 // Document pipeline models. Each loads only when `document.enabled` is set and
 // its stage is on, so none is part of ModelUrls.
 

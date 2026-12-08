@@ -555,6 +555,8 @@ await service.recognize(flatScan, { unwarp: false }); // skip for one call
 const flattened = await service.unwarp(photo); // the flattened page
 ```
 
+For photographed pages, `unwarping: { enabled: true, method: "arbdr" }` uses [ArbDR](https://github.com/chaoyunwang/ArbDR) (Apache-2.0, three models, about 95 MB). It takes about twice UVDoc's time and flattens real photos better.
+
 Boxes stay in the coordinates of your image. On the CLI, add `--unwarp`. On the [REST server](/apps/serve/README.md), set `UNWARPING_ENABLED=true`. To use your own model, set `model.unwarping`; [`examples/export-unwarping-grid-onnx.py`](./examples/export-unwarping-grid-onnx.py) converts a stock `UVDoc.onnx`.
 
 ## Document Pipeline
@@ -1244,11 +1246,12 @@ volume is bounded and known. A model URL you pass yourself is never rewritten.
 
 ### `UnwarpingOptions`
 
-| Property           |   Type    | Default | Description                                                                                                                                                 |
-| :----------------- | :-------: | :-----: | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`          | `boolean` | `false` | Load the unwarping model during `initialize()` and flatten every image unless a call passes `unwarp: false`. See [Document Unwarping](#document-unwarping). |
-| `flatLimitDegrees` | `number`  |   `1`   | Leave a page alone below this grid distortion. Raise it to about 3 when every page is unwarped, flat ones included.                                         |
-| `skipLandscape`    | `boolean` | `false` | Leave pages wider than tall alone, without running the model.                                                                                               |
+| Property           |         Type         |    Default     | Description                                                                                                                                                 |
+| :----------------- | :------------------: | :------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`          |      `boolean`       |    `false`     | Load the unwarping model during `initialize()` and flatten every image unless a call passes `unwarp: false`. See [Document Unwarping](#document-unwarping). |
+| `method`           | `"uvdoc" \| "arbdr"` |   `"uvdoc"`    | The model that flattens the page. ArbDR's files are `model.arbdrLnet`, `model.arbdrCnet` and `model.arbdrFnet`.                                             |
+| `flatLimitDegrees` |       `number`       | `1`, ArbDR `2` | Leave a page alone below this distortion. With UVDoc, raise it to about 3 when every page is unwarped, flat ones included.                                  |
+| `skipLandscape`    |      `boolean`       |    `false`     | Leave pages wider than tall alone, without running the model.                                                                                               |
 
 `DEFAULT_UNWARPING_OPTIONS` holds the default. `unwarp()` returns the page's grid `distortion` in degrees. The package also exports `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, and `UnwarpSkipReason`.
 

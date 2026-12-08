@@ -50,7 +50,9 @@ wraps the library as an HTTP service.
   detected and read. It is a third ONNX session. The model is PaddleOCR's UVDoc
   cut so that it outputs a 45 x 31 deformation grid instead of a corrected
   image; the library checks the grid, redraws the page in one bilinear pass,
-  and maps boxes back to the input photo.
+  and maps boxes back to the input photo. With `unwarping.method: "arbdr"` it
+  is ArbDR's three models instead: they find the page, measure its bend, and
+  refine one step, and the same redraw and box mapping follow.
 - **Detection** locates text boxes in the image.
 - **Recognition** reads the text in each box, using a character dictionary.
 - **Strategies** (`per-box` / `per-line` / `cross-line`) decide how boxes are

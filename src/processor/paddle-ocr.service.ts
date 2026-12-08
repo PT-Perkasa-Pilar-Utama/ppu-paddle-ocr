@@ -12,6 +12,7 @@ import { BaseDocumentOcrService } from "../core/document/base-document-ocr.servi
 import type { CoreCanvas } from "../core/platform.js";
 import type { ModelRole, PaddleOptions, RecognizeOptions } from "../interface.js";
 import {
+  ARBDR_MODEL,
   DEFAULT_MODEL_URLS,
   ACCURATE_TABLE_MODEL,
   DOCUMENT_MODEL_URLS,
@@ -276,6 +277,8 @@ export class PaddleOcrService extends BaseDocumentOcrService {
    * @param options.unwarping - Also download the document unwarping model
    *   (about 30 MB), which `initialize()` fetches only when
    *   `unwarping.enabled` is set.
+   * @param options.arbdr - Also download ArbDR's three models (about 95 MB),
+   *   for `unwarping: { method: "arbdr" }`.
    * @param options.document - Also download the models of every document
    *   stage (about 186 MB), which `initialize()` fetches only when
    *   `document.enabled` is set. Models for `document.scripts` are not included.
@@ -285,6 +288,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
   public static async downloadModels(options?: {
     verbose?: boolean;
     unwarping?: boolean;
+    arbdr?: boolean;
     document?: boolean;
     accurateTables?: boolean;
   }): Promise<void> {
@@ -294,6 +298,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
       DEFAULT_MODEL_URLS.recognition,
       DEFAULT_MODEL_URLS.charactersDictionary,
       ...(options?.unwarping ? [UNWARPING_MODEL_URL] : []),
+      ...(options?.arbdr ? Object.values(ARBDR_MODEL) : []),
       ...(options?.document ? DOCUMENT_MODEL_URLS : []),
       ...(options?.accurateTables ? Object.values(ACCURATE_TABLE_MODEL) : []),
     ];

@@ -65,6 +65,15 @@ export type ModelPathOptions = {
    */
   unwarping?: ArrayBuffer | string;
 
+  /** ArbDR's L-Net, with `unwarping.method: "arbdr"`, as are the next two. */
+  arbdrLnet?: ArrayBuffer | string;
+
+  /** ArbDR's C-Net. */
+  arbdrCnet?: ArrayBuffer | string;
+
+  /** ArbDR's F-Net. */
+  arbdrFnet?: ArrayBuffer | string;
+
   /** Layout model: PP-DocLayoutV3 (default), V4 (`LAYOUT_V4_MODEL_URL`) or V2. Document pipeline only, as are all below. */
   layout?: ArrayBuffer | string;
 
@@ -536,12 +545,16 @@ export type ProcessingOptions = {
  * Controls the document unwarping stage, which flattens a photo of a curled,
  * folded, or tilted page before text detection.
  *
- * The stage costs one extra model (about 30 MB) and one extra inference per
- * image, and it helps only when the page is not flat, so it is opt-in. A grid
+ * The stage costs one extra model (UVDoc, about 30 MB) or three (ArbDR, about
+ * 95 MB) and their inferences per image, and it helps only when the page is
+ * not flat, so it is opt-in. A grid
  * check skips the correction when the page is already flat and upright or when
  * the prediction is unusable; the image is then read as if the stage were off.
  * Boxes are always returned in the coordinates of the image you passed in.
  */
+/** The page unwarping model: UVDoc, or ArbDR in its fast mode. */
+export type UnwarpingMethod = "uvdoc" | "arbdr";
+
 export type UnwarpingOptions = {
   /**
    * Load the unwarping model during `initialize()` and flatten every image
@@ -551,11 +564,22 @@ export type UnwarpingOptions = {
   enabled?: boolean;
 
   /**
-   * Leave a page alone when its grid distortion, in degrees, is below this.
-   * Flat pages measured a median of 1.3 and about 2.5 at the 95th percentile,
-   * and photos of curled pages a median of 5.0, so a caller that unwarps every
-   * page can raise it to about 3.
-   * @default 1
+   * The model that flattens the page. `"uvdoc"` is one model (about 30 MB).
+   * `"arbdr"` is ArbDR in its fast mode, three models (about 95 MB) that took
+   * about twice UVDoc's time per photo and read 130 DocUNet photos at 0.8603
+   * word F1 against 0.7794 (issue #183).
+   * @default "uvdoc"
+   */
+  method?: UnwarpingMethod;
+
+  /**
+   * Leave a page alone when its distortion, in degrees, is below this. For
+   * UVDoc it is the grid distortion: flat pages measured a median of 1.3 and
+   * about 2.5 at the 95th percentile, curled photos 5.0, so a caller that
+   * unwarps every page can raise it to about 3. For ArbDR it is the bend
+   * after scale and rotation are removed: flat pages measured about 0.7 and
+   * curled photos 3.9.
+   * @default 1 for UVDoc, 2 for ArbDR
    */
   flatLimitDegrees?: number;
 
@@ -629,8 +653,9 @@ export type PaddleOptions = {
 
 /**
  * A model the service opens, by its key in {@link ModelPathOptions}.
- * `"recognition"` also covers the recognizers of `document.scripts`, and
- * `"formulaDecoder"` both formula decoder files.
+ * `"recognition"` also covers the recognizers of `document.scripts`,
+ * `"formulaDecoder"` both formula decoder files, and `"unwarping"` the three
+ * ArbDR files.
  */
 export type ModelRole =
   | "detection"

@@ -49,6 +49,8 @@ export {
   PAGE_ORIENTATION_MODEL_URL,
   TABLE_MODEL_URL,
   TEXTLINE_ORIENTATION_MODEL_URL,
+  ARBDR_MODEL,
+  type ArbdrModelUrls,
   UNWARPING_MODEL_URL,
   type AccurateTableModelUrls,
   type HebrewModelUrls,
@@ -101,6 +103,7 @@ export type {
   RecognitionOptions,
   RecognizeDocumentOptions,
   SessionOptions,
+  UnwarpingMethod,
   UnwarpingOptions,
 } from "../interface.js";
 
