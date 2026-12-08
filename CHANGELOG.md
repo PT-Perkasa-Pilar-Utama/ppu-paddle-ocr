@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Playground: documents, Markdown and PDFs.** A Document pipeline option
+  downloads the document models in the background, into the browser cache,
+  with progress in the top bar, so plain OCR keeps working meanwhile. Recognize
+  then outlines the layout blocks and shows the Markdown, as a preview with
+  tables and KaTeX formulas and as source. A PDF opens at once and is read page
+  by page, with a pager and a Stop button. The page view zooms with buttons,
+  Ctrl or Cmd + wheel and a trackpad pinch, and pans by dragging.
 - **Session options per model:** `sessions: { layout: { executionProviders: ["cuda"] } }`
   sets ONNX Runtime options for one model over `session`. The keys are those
   of `model`. On an RTX 3050 laptop GPU, layout ran 9 times faster on CUDA and
