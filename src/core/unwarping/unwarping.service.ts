@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
-import type { InferenceSession, Tensor } from "onnxruntime-common";
+import type { InferenceSession } from "onnxruntime-common";
 import { DEFAULT_DEBUGGING_OPTIONS } from "../../constants.js";
 import type { Box, DebuggingOptions, UnwarpingOptions } from "../../interface.js";
-import { calculateResizeDimensions } from "../detection/box-geometry.js";
 import type { CoreCanvas, PlatformProvider } from "../platform.js";
 import type { GridPoint, PixelSize, UnwarpGrid, UnwarpSkipReason } from "./grid.js";
-import {
-  composeGrids,
-  gridDefect,
-  gridDistortion,
-  gridFromTensor,
-  measurePageSize,
-  sampleGrid,
-} from "./grid.js";
+import { composeGrids, gridDefect, gridDistortion, measurePageSize, sampleGrid } from "./grid.js";
 import { rgbaToUnwarpTensor, UNWARP_INPUT_HEIGHT, UNWARP_INPUT_WIDTH } from "./image-tensor.js";
 import { checkUnwarpingOptions } from "./options.js";
 import { paperColour, remapImage } from "./remap.js";
+import { buildWorkCanvas, canvasOf, predictGrid } from "./steps.js";
 
 /**
  * Below this grid distortion, in degrees, the page counts as flat and upright
@@ -146,6 +139,12 @@ export type UnwarpResult =
       distortion: number | null;
     };
 
+/** A page unwarping stage, with UVDoc or ArbDR, and the sessions it owns. */
+export type PageUnwarper = {
+  run(canvas: CoreCanvas, maxSideLength?: number): Promise<UnwarpResult>;
+  release(): Promise<void>;
+};
+
 /**
  * Flattens a photo of a curled, folded, or tilted page before text detection.
  *
@@ -155,7 +154,7 @@ export type UnwarpResult =
  * output size, and the box mapping are this package's own code and run the
  * same on every runtime.
  */
-export class UnwarpingService {
+export class UnwarpingService implements PageUnwarper {
   private readonly platform: PlatformProvider;
   private readonly session: InferenceSession;
   private readonly debugging: DebuggingOptions;
@@ -209,11 +208,15 @@ export class UnwarpingService {
     if (this.skipLandscape && source.width > source.height) {
       return this.skipped(canvas, "landscape", null);
     }
-    const work = this.buildWorkCanvas(canvas, maxSideLength);
+    const work = buildWorkCanvas(this.platform, canvas, maxSideLength);
     const workSize: PixelSize = { width: work.width, height: work.height };
     const rgba = work.getContext("2d").getImageData(0, 0, work.width, work.height).data;
 
-    const first = await this.predictGrid(rgbaToUnwarpTensor(rgba, workSize.width, workSize.height));
+    const first = await predictGrid(
+      this.platform,
+      this.session,
+      rgbaToUnwarpTensor(rgba, workSize.width, workSize.height)
+    );
     const distortion = gridDistortion(first, workSize);
     const defect = gridDefect(first);
     if (defect) return this.skipped(canvas, defect, distortion);
@@ -223,7 +226,9 @@ export class UnwarpingService {
     // so it is drawn at that size directly instead of at full resolution.
     const fill = paperColour(rgba, workSize, first);
     const preview = remapImage(rgba, workSize, first, MODEL_INPUT, fill);
-    const second = await this.predictGrid(
+    const second = await predictGrid(
+      this.platform,
+      this.session,
       rgbaToUnwarpTensor(preview, MODEL_INPUT.width, MODEL_INPUT.height)
     );
     const remaining = gridDistortion(second, measurePageSize(first, workSize));
@@ -238,11 +243,7 @@ export class UnwarpingService {
 
     const page = measurePageSize(grid, workSize);
     const pixels = remapImage(rgba, workSize, grid, page, fill);
-    const flattened = this.platform.createCanvas(page.width, page.height);
-    const ctx = flattened.getContext("2d");
-    const imageData = ctx.createImageData(page.width, page.height);
-    imageData.data.set(pixels);
-    ctx.putImageData(imageData, 0, 0);
+    const flattened = canvasOf(this.platform, pixels, page);
     this.log(
       `Unwarped ${source.width}x${source.height} photo to ${page.width}x${page.height} page`
     );
@@ -265,6 +266,10 @@ export class UnwarpingService {
     };
   }
 
+  public async release(): Promise<void> {
+    await this.session.release();
+  }
+
   private skipped(
     canvas: CoreCanvas,
     reason: UnwarpSkipReason,
@@ -272,50 +277,5 @@ export class UnwarpingService {
   ): UnwarpResult {
     this.log(`Skipped: ${reason}`);
     return { status: "skipped", reason, canvas, distortion };
-  }
-
-  /** The input, scaled down when it exceeds `maxSideLength`. */
-  private buildWorkCanvas(canvas: CoreCanvas, maxSideLength?: number): CoreCanvas {
-    if (maxSideLength === undefined) return canvas;
-    const { width, height, ratio } = calculateResizeDimensions(
-      canvas.width,
-      canvas.height,
-      maxSideLength
-    );
-    if (ratio === 1) return canvas;
-
-    const resized = this.platform.createCanvas(width, height);
-    resized
-      .getContext("2d")
-      .drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, width, height);
-    return resized;
-  }
-
-  /** Run the model on one prepared input tensor. */
-  private async predictGrid(tensor: Float32Array): Promise<UnwarpGrid> {
-    const inputName = this.session.inputNames[0];
-    const outputName = this.session.outputNames[0];
-    if (inputName === undefined || outputName === undefined) {
-      throw new Error("Unwarping model declares no input or no output.");
-    }
-
-    const input: Tensor = new this.platform.ort.Tensor("float32", tensor, [
-      1,
-      3,
-      UNWARP_INPUT_HEIGHT,
-      UNWARP_INPUT_WIDTH,
-    ]);
-    try {
-      const results = await this.session.run({ [inputName]: input });
-      const output = results[outputName];
-      if (!output || !(output.data instanceof Float32Array)) {
-        throw new Error(`Unwarping model output "${outputName}" is missing or not float32.`);
-      }
-      const grid = gridFromTensor(output.data, output.dims);
-      output.dispose();
-      return grid;
-    } finally {
-      input.dispose();
-    }
   }
 }
