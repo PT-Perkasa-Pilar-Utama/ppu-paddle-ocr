@@ -224,6 +224,25 @@
         color: var(--text-secondary);
       }
 
+      .doc-status {
+        padding: 0.1rem 0.5rem;
+        border: 1px solid var(--border);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.65rem;
+        white-space: nowrap;
+      }
+      .doc-status[hidden] {
+        display: none;
+      }
+      .doc-status.ready {
+        border-color: var(--success);
+        color: var(--success);
+      }
+      .doc-status.failed {
+        border-color: var(--error);
+        color: var(--error);
+      }
+
       .status-dot {
         width: 7px;
         height: 7px;
@@ -1776,6 +1795,7 @@
       <div class="status-indicator">
         <div class="status-dot loading" id="status-dot"></div>
         <span id="status-text">Loading Models…</span>
+        <span class="doc-status" id="doc-status" aria-live="polite" hidden></span>
       </div>
     </nav>
 
@@ -2655,6 +2675,7 @@
       const markdownPreview = document.getElementById("markdown-preview");
       const markdownSource = document.getElementById("markdown-source");
       const btnCopyMarkdown = document.getElementById("btn-copy-markdown");
+      const docStatus = document.getElementById("doc-status");
       const cfgUnwarpHelp = document.getElementById("cfg-unwarp-help");
       const unwarpPreview = document.getElementById("unwarp-preview");
       const unwarpCanvas = document.getElementById("unwarp-canvas");
@@ -2943,7 +2964,7 @@
             throw new Error("Model sessions were created incompletely.");
           }
           serviceReady = true;
-          btnProcess.disabled = !hasInput();
+          refreshProcessButton();
           setSamplesEnabled(true);
           setStatus("ready", servedFromCache > 0 ? "Ready (cached models)" : "Ready");
           if (usedFallbackHost && modelCacheHint) {
@@ -3253,7 +3274,6 @@
               charactersDictionary: urlSet.charactersDictionary,
             }
           : {};
-        if (opts.document?.enabled && libDocument) Object.assign(files, documentModelFiles());
 
         if (Object.keys(files).length > 0) {
           try {
@@ -3311,7 +3331,11 @@
       }
 
       (async () => {
-        await initServiceWithProgress(DEFAULT_OPTIONS, { warm: true });
+        if (!(await initServiceWithProgress(DEFAULT_OPTIONS, { warm: true }))) return;
+        // The sidebar as loaded describes the service just started.
+        appliedTextKey = JSON.stringify(buildTextOptions());
+        // A browser can restore the checkbox on reload.
+        if (cfgDocument.checked && libDocument) void loadDocumentService();
       })();
       btnCopyJson.addEventListener("click", async () => {
         try {
@@ -3328,12 +3352,8 @@
       });
 
       // -- Configuration Apply --
-      /** Apply the sidebar's configuration. Resolves to whether the service is ready. */
-      async function applyConfig() {
-        if (configApplying) return false;
-        configApplying = true;
-        const appliedRevision = configRevision;
-
+      /** The text service's options from the sidebar; the document option is separate. */
+      function buildTextOptions() {
         const options = {
           model: {},
           detection: {},
@@ -3381,16 +3401,32 @@
         if (cfgDbgVerbose.checked) options.debugging.verbose = true;
 
         if (cfgUnwarp.checked) options.unwarping = { enabled: true };
-        if (cfgDocument.checked) options.document = { enabled: true };
+        return options;
+      }
+
+      /** Apply the sidebar's configuration. Resolves to whether the service is ready. */
+      async function applyConfig() {
+        if (configApplying) return false;
+        configApplying = true;
+        const appliedRevision = configRevision;
+
+        const options = buildTextOptions();
 
         console.log("⚙️ Applying new configuration...", options);
         btnApplyConfig.disabled = true;
         configState.textContent = "Applying changes…";
         configState.classList.remove("pending");
-        const initialized = await initServiceWithProgress(options, {
-          warm: cfgModelWarm.checked,
-        });
+        // Only the document option changed: the text service stays as it is.
+        const textKey = JSON.stringify(options);
+        const textChanged = textKey !== appliedTextKey || !serviceReady;
+        if (textChanged) dropDocumentService();
+        const initialized = textChanged
+          ? await initServiceWithProgress(options, { warm: cfgModelWarm.checked })
+          : true;
+        if (initialized) appliedTextKey = textKey;
         configApplying = false;
+        if (!initialized || !cfgDocument.checked) dropDocumentService();
+        else if (!documentService && !documentLoading) void loadDocumentService();
 
         if (initialized && configRevision === appliedRevision) {
           btnApplyConfig.classList.remove("dirty");
@@ -3569,6 +3605,117 @@
 
       let pdfModule = null;
       let markdownLibs = null;
+      // The document pipeline runs in a second service, loaded in the background
+      // so the text service stays usable during the download.
+      let documentService = null;
+      let documentLoading = false;
+      let documentLoadToken = 0;
+      // Reads running on the document service, and services to release after them.
+      let documentReads = 0;
+      let retiredDocumentServices = [];
+      // The sidebar options the text service was built with.
+      let appliedTextKey = "";
+      const DOCUMENT_HELP = cfgDocumentHelp.textContent.trim();
+
+      const canProcess = () =>
+        Boolean(serviceReady && (loadedImage || (loadedPdf && documentService)));
+      function refreshProcessButton() {
+        if (!pdfReading) btnProcess.disabled = !canProcess();
+      }
+
+      function setDocumentStatus(state, text) {
+        docStatus.hidden = state === "off";
+        docStatus.className = `doc-status ${state}`;
+        docStatus.textContent = text;
+        cfgDocumentHelp.textContent = state === "off" ? DOCUMENT_HELP : text;
+      }
+
+      const megabytes = (bytes) => Math.round(bytes / 1e6);
+
+      /** Download the document models with progress, then start the document service. */
+      async function loadDocumentService() {
+        const token = ++documentLoadToken;
+        documentLoading = true;
+        const text = lastServiceOptions;
+        setDocumentStatus("loading", "Document models 0%");
+        try {
+          const entries = Object.entries(documentModelFiles());
+          let received = 0;
+          let total = 0;
+          const onBytes = (n, size) => {
+            if (size) total += size;
+            received += n;
+            if (token !== documentLoadToken || total === 0) return;
+            const percent = Math.min(100, Math.round((received / total) * 100));
+            setDocumentStatus(
+              "loading",
+              `Document models ${percent}% (${megabytes(received)} of ${megabytes(total)} MB)`
+            );
+          };
+          const files = await Promise.all(entries.map(([, url]) => loadModel(url, onBytes)));
+          if (token !== documentLoadToken) return;
+          setDocumentStatus("loading", "Starting the document pipeline...");
+          // The text models are copied: each service hands its bytes to ONNX Runtime.
+          const textModel = Object.fromEntries(
+            Object.entries(text.model ?? {}).map(([key, value]) => [
+              key,
+              value instanceof ArrayBuffer ? value.slice(0) : value,
+            ])
+          );
+          const service = new PaddleOcrService({
+            ...text,
+            model: {
+              ...textModel,
+              ...Object.fromEntries(entries.map(([key], i) => [key, files[i]])),
+            },
+            document: { enabled: true },
+          });
+          await service.initialize();
+          if (token !== documentLoadToken) {
+            await service.destroy();
+            return;
+          }
+          documentService = service;
+          setDocumentStatus("ready", "Document pipeline ready");
+          if (loadedPdf) describePdf();
+          refreshProcessButton();
+        } catch (err) {
+          if (token !== documentLoadToken) return;
+          console.error("Document models failed to load:", err);
+          setDocumentStatus("failed", "Document models failed to load. Apply again to retry.");
+          btnApplyConfig.disabled = false;
+        } finally {
+          if (token === documentLoadToken) documentLoading = false;
+        }
+      }
+
+      /** Stop a download and release the document service once its reads finish. */
+      function dropDocumentService() {
+        documentLoadToken += 1;
+        documentLoading = false;
+        if (documentService) retiredDocumentServices.push(documentService);
+        documentService = null;
+        setDocumentStatus("off", "");
+        releaseRetiredServices();
+        refreshProcessButton();
+      }
+
+      function releaseRetiredServices() {
+        if (documentReads > 0) return;
+        for (const service of retiredDocumentServices.splice(0)) void service.destroy();
+      }
+
+      /** Run a read on the document service, keeping it alive until the read ends. */
+      async function withDocumentService(read) {
+        const service = documentService;
+        documentReads += 1;
+        try {
+          return await read(service);
+        } finally {
+          documentReads -= 1;
+          releaseRetiredServices();
+        }
+      }
       // Pages read so far: { page, image }, where image is the rendered page as a JPEG.
       let pdfPages = [];
       let pdfReading = false;
@@ -3700,7 +3847,9 @@
         await nextPaint();
         try {
           const t0 = performance.now();
-          const result = await ocrService.recognizeDocument(resultCanvas);
+          const result = await withDocumentService((service) =>
+            service.recognizeDocument(resultCanvas)
+          );
           const elapsed = (performance.now() - t0).toFixed(1);
           jsonResult.textContent = JSON.stringify(result, null, 2);
           drawBlocks(result.blocks);
@@ -3714,10 +3863,18 @@
           console.error(err);
           setStatus("error", err.message);
         } finally {
-          btnProcess.disabled = !hasInput() || !serviceReady;
+          refreshProcessButton();
           loadingOverlay.classList.remove("visible");
           loadingOverlay.setAttribute("aria-hidden", "true");
         }
+      }
+
+      function describePdf() {
+        const { name, pageCount } = loadedPdf;
+        const pages = `${pageCount} ${pageCount === 1 ? "page" : "pages"}`;
+        placeholderText.textContent = documentService
+          ? `${name} has ${pages}. Press Recognize to read it.`
+          : `${name} has ${pages}. Recognize reads it once the document models finish downloading.`;
       }
 
       /** Open a PDF. It needs the document pipeline, which is applied first when it is off. */
@@ -3737,11 +3894,9 @@
         resultsTitle.style.display = "none";
         confFilterRow.style.display = "none";
         hideMarkdown();
-        if (!lastServiceOptions.document?.enabled) {
-          cfgDocument.checked = true;
-          markDirty();
-          if (!(await applyConfig())) return;
-        }
+        // A PDF needs the document pipeline, which then loads in the background.
+        cfgDocument.checked = true;
+        if (serviceReady && !documentService && !documentLoading) void loadDocumentService();
         setStatus("loading", "Opening the PDF...");
         try {
           const bytes = new Uint8Array(await file.arrayBuffer());
@@ -3749,9 +3904,9 @@
           loadedPdf = { name: file.name, bytes, pageCount };
           canvasContainer.style.display = "none";
           resultPlaceholder.style.display = "flex";
-          placeholderText.textContent = `${file.name} has ${pageCount} ${pageCount === 1 ? "page" : "pages"}. Press Recognize to read it.`;
+          describePdf();
           if (sampleDock) sampleDock.open = false;
-          btnProcess.disabled = !serviceReady;
+          refreshProcessButton();
           setStatus("ready", `PDF, ${pageCount} ${pageCount === 1 ? "page" : "pages"}`);
         } catch (err) {
           console.error(err);
@@ -3793,6 +3948,9 @@
         btnUpload.disabled = true;
         setSamplesEnabled(false);
         const t0 = performance.now();
+        // Kept alive until the read ends, even if the pipeline is turned off meanwhile.
+        const service = documentService;
+        documentReads += 1;
         let rendered = 0;
         // Shows each page as it is rendered, so the page being read is on screen.
         const recognizer = {
@@ -3802,7 +3960,7 @@
             overlayCanvas.getContext("2d").clearRect(0, 0, page.width, page.height);
             if (!pdfStop) setStatus("loading", `Reading page ${rendered} of ${pageCount}...`);
             await nextPaint();
-            return ocrService.recognizeDocumentPage(page, options);
+            return service.recognizeDocumentPage(page, options);
           },
         };
         try {
@@ -3839,9 +3997,11 @@
           console.error(err);
           setStatus("error", err instanceof Error ? err.message : String(err));
         } finally {
+          documentReads -= 1;
+          releaseRetiredServices();
           pdfReading = false;
           btnProcess.textContent = "▶ Recognize";
-          btnProcess.disabled = !serviceReady;
+          refreshProcessButton();
           btnUpload.disabled = false;
           setSamplesEnabled(serviceReady);
         }
@@ -3867,11 +4027,12 @@
           stopPdf();
           return;
         }
-        if (ocrService && serviceReady && loadedPdf) {
-          await readPdf();
+        if (loadedPdf) {
+          if (documentService) await readPdf();
           return;
         }
-        if (ocrService && serviceReady && loadedImage && lastServiceOptions.document?.enabled) {
+        // Until the document service is ready, an image is read as plain text.
+        if (loadedImage && documentService && cfgDocument.checked) {
           await readDocumentImage();
           return;
         }
@@ -3959,7 +4120,7 @@
           console.error(err);
           setStatus("error", err.message);
         } finally {
-          btnProcess.disabled = !hasInput() || !serviceReady;
+          refreshProcessButton();
           // Guarantee the overlay was visible long enough for the user to see
           // it even if recognize() finished in a few milliseconds.
           const MIN_OVERLAY_MS = 350;
