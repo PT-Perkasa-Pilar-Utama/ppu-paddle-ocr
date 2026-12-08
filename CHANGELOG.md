@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SLANet_plus 5 times slower, so one setting for every model was a loss. When
   one model's providers fail, the fallback now changes only the list that
   model used.
+- **Document pipeline hooks:** `recognizeDocument()` and
+  `recognizeDocumentPage()` take `textLines`, which gives the page's text lines
+  instead of the text detector, and `readFormula`, which can skip the formula
+  reader for a region. A line returned with text keeps it; the recognizer reads
+  only the others. This lets a second OCR engine work inside the pipeline
+  without replacing private members.
 - **PDF page range:** `recognizePdf` and `recognizePdfStream` take
   `pages: [5, 6, 7]`, page numbers from 1. Only those pages are rendered and
   read, in the order given, so several processes can share one PDF.

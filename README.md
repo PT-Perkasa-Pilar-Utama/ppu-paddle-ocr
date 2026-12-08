@@ -1261,7 +1261,19 @@ volume is bounded and known. A model URL you pass yourself is never rewritten.
 | `formulas`            |        `boolean`        | `true`  | Read formulas as LaTeX.                                     |
 | `scripts`             |   `DocumentScript[]`    |  `[]`   | Extra readers for other scripts: presets, or `"hebrew"`.    |
 
-`recognizeDocument()` also takes the four stage switches, `includeFurniture`, and `unwarp` per call.
+`recognizeDocument()` also takes the stage switches, `includeFurniture`, and `unwarp` per call, and two hooks for a second OCR engine:
+
+```ts
+await service.recognizeDocument(image, {
+  // After orientation, unwarping and layout. A line with text keeps it; the others are recognized.
+  textLines: async ({ canvas, sameFrame, regions, formulasRead }) => [
+    { box },
+    { box, text, confidence },
+  ],
+  // false reads the formula region as text.
+  readFormula: ({ region, regions }) => true,
+});
+```
 
 ## Benchmark
 

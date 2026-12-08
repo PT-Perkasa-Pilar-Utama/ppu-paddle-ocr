@@ -93,6 +93,29 @@ describe("document pipeline", () => {
     expect(off.skew).toBe(0);
   }, 60_000);
 
+  test("takes text lines and a formula filter from the caller", async () => {
+    let sameFrame = false;
+    const { markdown } = await service.recognizeDocument(page, {
+      textLines: async (context) => {
+        sameFrame = context.sameFrame;
+        const { boxes } = await service.detect(context.canvas);
+        const [first, ...rest] = boxes;
+        if (!first) throw new Error("no lines detected");
+        return [
+          { box: first, text: "Given By The Caller", confidence: 0.99 },
+          ...rest.map((box) => ({ box })),
+        ];
+      },
+      readFormula: () => false,
+    });
+
+    expect(sameFrame).toBe(true);
+    expect(markdown).toContain("Given By The Caller");
+    expect(markdown).toContain("Harbor crews");
+    // The display formula is read as text, so no LaTeX.
+    expect(markdown).not.toContain("\\frac");
+  }, 60_000);
+
   test("keeps an inline formula inside its sentence", async () => {
     const { markdown } = await service.recognizeDocument(await fixture("inline-formula.png"));
     expect(markdown).toMatch(/energy and mass is \$E = m c.*2.*\$ and/);

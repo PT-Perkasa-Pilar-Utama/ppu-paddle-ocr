@@ -2,6 +2,7 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import type { InferenceSession } from "onnxruntime-common";
+import type { DocumentHooks } from "./core/document/hooks.js";
 import type { ModelPreset } from "./model-catalogue.js";
 
 /**
@@ -496,20 +497,21 @@ export type DocumentOptions = Omit<DocumentStageOptions, "tables"> & {
  * Options for `recognizeDocument()`. A stage set here overrides the
  * constructor for this call; `true` needs a stage the constructor loaded.
  */
-export type RecognizeDocumentOptions = DocumentStageOptions & {
-  /**
-   * Keep page headers, footers and page numbers in `markdown`. They are always
-   * in `blocks` and `text`.
-   * @default false
-   */
-  includeFurniture?: boolean;
+export type RecognizeDocumentOptions = DocumentStageOptions &
+  DocumentHooks & {
+    /**
+     * Keep page headers, footers and page numbers in `markdown`. They are always
+     * in `blocks` and `text`.
+     * @default false
+     */
+    includeFurniture?: boolean;
 
-  /**
-   * Flatten the page for this call, overriding `unwarping.enabled`. `true`
-   * requires a service constructed with `unwarping: { enabled: true }`.
-   */
-  unwarp?: boolean;
-};
+    /**
+     * Flatten the page for this call, overriding `unwarping.enabled`. `true`
+     * requires a service constructed with `unwarping: { enabled: true }`.
+     */
+    unwarp?: boolean;
+  };
 
 /** Options for `batchRecognizeDocument()` / `batchRecognizeDocumentStream()`. */
 export type BatchRecognizeDocumentOptions = RecognizeDocumentOptions & BatchControlOptions;

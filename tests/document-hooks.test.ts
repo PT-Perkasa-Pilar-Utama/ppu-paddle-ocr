@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 PT Perkasa Pilar Utama
+
+import { describe, expect, test } from "bun:test";
+
+import type { RecognitionResult } from "../src/core/base-recognition.service.js";
+import type { DocumentTextSource } from "../src/core/document/pipeline.js";
+import { DocumentPipeline } from "../src/core/document/pipeline.js";
+import type { FormulaService } from "../src/core/formula/formula.service.js";
+import type { LayoutRegion, LayoutService } from "../src/core/layout/layout.service.js";
+import type { Box } from "../src/interface.js";
+import { NodePlatformProvider } from "../src/processor/platform.node.js";
+
+const platform = new NodePlatformProvider();
+const box = (x: number, y: number, width: number, height: number): Box => ({
+  x,
+  y,
+  width,
+  height,
+});
+
+const REGIONS: LayoutRegion[] = [
+  { label: "text", box: box(0, 0, 400, 100), score: 0.9 },
+  { label: "inline_formula", box: box(300, 40, 60, 20), score: 0.9 },
+  { label: "display_formula", box: box(100, 200, 200, 60), score: 0.9 },
+];
+
+/** A pipeline whose layout finds {@link REGIONS} and whose formula reader logs what it reads. */
+function pipeline(formulasRead: Box[]): DocumentPipeline {
+  // SAFETY: the pipeline calls only run() on both stages.
+  const layout = { run: async () => REGIONS } as unknown as LayoutService;
+  const formulas = {
+    run: async (_canvas: unknown, region: Box) => {
+      formulasRead.push(region);
+      return { latex: "x^2", confidence: 0.9 };
+    },
+  } as unknown as FormulaService;
+  return new DocumentPipeline(platform, {
+    layout,
+    orientation: null,
+    textlineOrientation: null,
+    tables: null,
+    formulas,
+    deskew: false,
+  });
+}
+
+/** A text source that must not detect, and logs the boxes it is asked to read. */
+function source(read: Box[][]): DocumentTextSource {
+  return {
+    known: null,
+    unwarp: async () => null,
+    detect: async () => {
+      throw new Error("the detector ran");
+    },
+    read: async (_canvas, boxes): Promise<RecognitionResult[]> => {
+      read.push([...boxes]);
+      return boxes.map((b) => ({ text: "recognized", confidence: 0.9, box: b }));
+    },
+  };
+}
+
+describe("document hooks", () => {
+  test("the recognizer reads only the lines that came without text", async () => {
+    const read: Box[][] = [];
+    const formulasRead: Box[] = [];
+    const given = { text: "given", confidence: 0.95, box: box(10, 10, 200, 20) };
+    const bare = box(10, 50, 200, 20);
+    const asked: { sameFrame: boolean; regions: number; formulas: readonly Box[] }[] = [];
+    const image = platform.createCanvas(400, 300);
+
+    const page = await pipeline(formulasRead).run(image, source(read), {
+      textLines: async ({ canvas, sameFrame, regions, formulasRead: painted }) => {
+        expect([canvas.width, canvas.height]).toEqual([400, 300]);
+        asked.push({ sameFrame, regions: regions.length, formulas: painted });
+        return [given, { box: bare }];
+      },
+    });
+
+    expect(read).toEqual([[bare]]);
+    expect(page.text).toContain("given");
+    expect(page.text).toContain("recognized");
+    expect(asked).toEqual([{ sameFrame: true, regions: 3, formulas: formulasRead }]);
+  });
+
+  test("readFormula skips a formula region, which is then read as text", async () => {
+    const formulasRead: Box[] = [];
+    const seen: string[] = [];
+    await pipeline(formulasRead).run(platform.createCanvas(400, 300), source([]), {
+      textLines: async () => [],
+      readFormula: ({ region, regions }) => {
+        seen.push(`${region.label} of ${regions.length}`);
+        return region.label === "display_formula";
+      },
+    });
+
+    expect(seen).toEqual(["inline_formula of 3", "display_formula of 3"]);
+    expect(formulasRead).toEqual([REGIONS[2]?.box]);
+  });
+
+  test("a line whose box is not a number is an error", async () => {
+    const run = pipeline([]).run(platform.createCanvas(400, 300), source([]), {
+      textLines: async () => [{ box: box(0, Number.NaN, 10, 10) }],
+    });
+    await expect(run).rejects.toThrow("textLines returned a line whose box is not finite");
+  });
+});
