@@ -563,7 +563,7 @@ Boxes stay in the coordinates of your image. On the CLI, add `--unwarp`. On the 
 
 ```ts
 const service = new PaddleOcrService({ document: { enabled: true } });
-await service.initialize(); // downloads about 263 MB once
+await service.initialize(); // downloads about 186 MB once
 
 const page = await service.recognizeDocument(imageBuffer);
 console.log(page.markdown);
@@ -579,7 +579,7 @@ for (const block of page.blocks) {
 | Page orientation (0/90/180/270)                 | PP-LCNet_x1_0_doc_ori       |   7 MB | `orientation: false`         |
 | [Unwarping](#document-unwarping)                | UVDoc                       |  30 MB | off unless enabled           |
 | Layout and reading order                        | PP-DocLayoutV3              | 130 MB | always on                    |
-| Formulas to LaTeX, inline and on their own line | pix2text-mfr                | 118 MB | `formulas: false`            |
+| Formulas to LaTeX, inline and on their own line | pix2text-mfr int8           |  41 MB | `formulas: false`            |
 | Upside-down text lines                          | PP-LCNet_x0_25_textline_ori |   1 MB | `textlineOrientation: false` |
 | Table rows, columns, and merged cells, as HTML  | SLANet_plus                 |   8 MB | `tables: false`              |
 | More accurate tables, with `tables: "accurate"` | SLANeXt_wired, RT-DETR-L    | 497 MB | off unless enabled           |
@@ -604,7 +604,7 @@ await PaddleOcrService.downloadModels({ document: true }); // fill the cache for
 - **Hebrew** (`scripts: ["hebrew"]`, about 55 MB) uses [Rivok/paddleocr-hebrew](https://huggingface.co/Rivok/paddleocr-hebrew) (Apache-2.0).
 - **Results are not cached**, unlike those of `recognize()`.
 
-**Limits.** Tables without ruled lines can lose columns. A formula longer than 256 tokens comes out as plain text. There is no handwriting, chart, or seal-text model. The formula model, pix2text-mfr, is MIT-licensed; replace it with `model.formulaEncoder`, `model.formulaDecoder`, and `model.formulaTokenizer`.
+**Limits.** Tables without ruled lines can lose columns. A formula longer than 256 tokens comes out as plain text. There is no handwriting, chart, or seal-text model. The formula model, pix2text-mfr, is MIT-licensed; replace it with `model.formulaEncoder`, `model.formulaDecoder`, `model.formulaDecoderWithPast`, and `model.formulaTokenizer`.
 
 ### PDF Input
 
@@ -1116,7 +1116,7 @@ Extends `RecognizeOptions` (applied to every image) for `batchRecognize()` / `ba
 | `charactersDictionary` | `string \| ArrayBuffer` | Optional (uses default English dictionary) | Path, URL, or buffer of the dictionary file.                                               |
 | `unwarping`            | `string \| ArrayBuffer` |   Optional (uses `UNWARPING_MODEL_URL`)    | Path, URL, or buffer for the unwarping model. Loaded only when `unwarping.enabled` is set. |
 
-The [Document Pipeline](#document-pipeline) models can be replaced the same way: `layout`, `orientation`, `textlineOrientation`, `table`, `formulaEncoder`, `formulaDecoder`, and `formulaTokenizer`.
+The [Document Pipeline](#document-pipeline) models can be replaced the same way: `layout`, `orientation`, `textlineOrientation`, `table`, `formulaEncoder`, `formulaDecoder`, `formulaDecoderWithPast`, and `formulaTokenizer`.
 
 > Leave a trailing newline in your dictionary file.
 

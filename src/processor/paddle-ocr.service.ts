@@ -277,7 +277,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
    *   (about 30 MB), which `initialize()` fetches only when
    *   `unwarping.enabled` is set.
    * @param options.document - Also download the models of every document
-   *   stage (about 263 MB), which `initialize()` fetches only when
+   *   stage (about 186 MB), which `initialize()` fetches only when
    *   `document.enabled` is set. Models for `document.scripts` are not included.
    * @param options.accurateTables - Also download the models for
    *   `document.tables: "accurate"` (about 497 MB).

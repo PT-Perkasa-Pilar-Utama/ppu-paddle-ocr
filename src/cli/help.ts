@@ -60,14 +60,14 @@ Document pipeline (document):
   --no-textline-orientation      do not check for upside-down text lines
   --no-tables                    return tables as text
   --accurate-tables              read tables with larger models (adds ~497 MB)
-  --no-formulas                  do not read formulas as LaTeX (saves a ~118 MB model)
+  --no-formulas                  do not read formulas as LaTeX (saves a ~41 MB model)
   --scripts <presets>            comma-separated presets, or hebrew, that also read every
                                  line, e.g. v5-thai-mobile,hebrew
   --include-furniture            keep page headers, footers and page numbers in the Markdown
   --no-text-layer                (PDF) read every page with OCR
   --dpi <n>                      (PDF) resolution the pages are rendered at (default 200)
   --password <text>              (PDF) password of an encrypted file
-  --document                     (download-models) also cache the document models (~263 MB)
+  --document                     (download-models) also cache the document models (~186 MB)
                                  PDF input needs the @embedpdf/pdfium package; the standalone
                                  binaries include it.
 

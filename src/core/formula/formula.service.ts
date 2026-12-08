@@ -18,12 +18,26 @@ const FORMAT: PixelFormat = { order: "rgb", mean: [0.5, 0.5, 0.5], std: [0.5, 0.
 
 /**
  * Longest formula, in tokens. The model has 512 positions, but decoding blocks
- * the thread: 256 tokens took 5 s and 511 took 16 s on an Apple Silicon CPU.
+ * the thread: without a cache, 256 tokens took 5 s and 511 took 16 s on an
+ * Apple Silicon CPU.
  *
- * ponytail: each step reads the whole prefix again, so time grows faster than
- * the length. With a decoder exported with past key values, raise this to 511.
+ * ponytail: the cached decoder makes a step cost the same at any length, so
+ * 511 is affordable there. Kept at 256 until longer formulas are measured.
  */
 const MAX_TOKENS = 256;
+
+/** A cache output of the decoder, and the input it becomes on the next step. */
+const PRESENT = /^present\./;
+const PAST = "past_key_values.";
+
+/**
+ * How the decoder runs. `"full"` is one graph that reads every token so far on
+ * each step. `"cached"` is a first step that also returns the key and value
+ * cache, and a step that reads one token and the cache.
+ */
+export type FormulaDecoder =
+  | { kind: "full"; session: InferenceSession }
+  | { kind: "cached"; first: InferenceSession; next: InferenceSession };
 
 /** A formula read from the page. */
 export type FormulaResult = {
@@ -35,6 +49,9 @@ export type FormulaResult = {
 /** One decoded token and its softmax probability. */
 type TokenChoice = { id: number; probability: number };
 
+/** The token chosen for one step, and the decoder's cache after it. */
+type Step = TokenChoice & { cache: Map<string, Tensor> };
+
 /** Best class of one row of scores. */
 function pickToken(scores: Float32Array): TokenChoice {
   let id = 0;
@@ -44,12 +61,23 @@ function pickToken(scores: Float32Array): TokenChoice {
   return { id, probability: 1 / sum };
 }
 
+/** The best token in the last row of the decoder's logits. */
+function lastToken(
+  results: InferenceSession.OnnxValueMapType,
+  name: string | undefined
+): TokenChoice {
+  const { data, dims } = takeFloatOutput(results, name, "Formula decoder");
+  const classes = dims[2] ?? 0;
+  if (classes === 0) throw new Error(`Formula decoder returned [${dims}].`);
+  return pickToken(data.subarray(data.length - classes));
+}
+
 /** Reads a formula image as LaTeX with an encoder and a greedy decoder. */
 export class FormulaService {
   public constructor(
     private readonly platform: PlatformProvider,
     private readonly encoder: InferenceSession,
-    private readonly decoder: InferenceSession,
+    private readonly decoder: FormulaDecoder,
     private readonly tokenizer: FormulaTokenizer
   ) {}
 
@@ -80,38 +108,68 @@ export class FormulaService {
   private async decode(hidden: Tensor): Promise<FormulaResult> {
     const { boundary } = this.tokenizer;
     const ids = [boundary];
+    let cache = new Map<string, Tensor>();
     let total = 0;
-    while (ids.length <= MAX_TOKENS) {
-      const { id, probability } = await this.nextToken(ids, hidden);
-      if (id === boundary) {
-        const tokens = ids.slice(1);
-        return {
-          latex: this.tokenizer.decode(tokens),
-          confidence: tokens.length > 0 ? total / tokens.length : 0,
-        };
+    try {
+      while (ids.length <= MAX_TOKENS) {
+        const step = await this.nextToken(ids, hidden, cache);
+        cache = step.cache;
+        if (step.id === boundary) {
+          const tokens = ids.slice(1);
+          return {
+            latex: this.tokenizer.decode(tokens),
+            confidence: tokens.length > 0 ? total / tokens.length : 0,
+          };
+        }
+        ids.push(step.id);
+        total += step.probability;
       }
-      ids.push(id);
-      total += probability;
+      // Cut-off LaTeX does not render, so an unfinished formula counts as unread.
+      return { latex: "", confidence: 0 };
+    } finally {
+      for (const tensor of cache.values()) tensor.dispose();
     }
-    // Cut-off LaTeX does not render, so an unfinished formula counts as unread.
-    return { latex: "", confidence: 0 };
   }
 
-  private async nextToken(ids: readonly number[], hidden: Tensor): Promise<TokenChoice> {
-    const input = new this.platform.ort.Tensor("int64", BigInt64Array.from(ids.map(BigInt)), [
+  /**
+   * One decoder step. The full decoder reads every token so far; the cached
+   * one reads the last token and `cache`, whose replaced tensors it releases.
+   */
+  private async nextToken(
+    ids: readonly number[],
+    hidden: Tensor,
+    cache: Map<string, Tensor>
+  ): Promise<Step> {
+    const { decoder } = this;
+    const fed = decoder.kind === "full" ? ids : ids.slice(-1);
+    const input = new this.platform.ort.Tensor("int64", BigInt64Array.from(fed.map(BigInt)), [
       1,
-      ids.length,
+      fed.length,
     ]);
     try {
-      const results = await this.decoder.run({ input_ids: input, encoder_hidden_states: hidden });
-      const { data, dims } = takeFloatOutput(
-        results,
-        this.decoder.outputNames[0],
-        "Formula decoder"
+      if (decoder.kind === "full") {
+        const { session } = decoder;
+        const results = await session.run({ input_ids: input, encoder_hidden_states: hidden });
+        return { ...lastToken(results, session.outputNames[0]), cache };
+      }
+      const first = cache.size === 0;
+      const session = first ? decoder.first : decoder.next;
+      const results = await session.run(
+        first
+          ? { input_ids: input, encoder_hidden_states: hidden }
+          : { input_ids: input, ...Object.fromEntries(cache) }
       );
-      const classes = dims[2] ?? 0;
-      if (classes === 0) throw new Error(`Formula decoder returned [${dims}].`);
-      return pickToken(data.subarray(data.length - classes));
+      // The step returns only the decoder's half of the cache; the encoder's
+      // half from the first step stays.
+      const next = new Map(cache);
+      for (const [name, value] of Object.entries(results)) {
+        if (!PRESENT.test(name)) continue;
+        const key = name.replace(PRESENT, PAST);
+        next.get(key)?.dispose();
+        next.set(key, value);
+      }
+      if (next.size === 0) throw new Error("Formula decoder returned no key and value cache.");
+      return { ...lastToken(results, session.outputNames[0]), cache: next };
     } finally {
       input.dispose();
     }
