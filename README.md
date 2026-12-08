@@ -585,7 +585,7 @@ await service.initialize(); // loads only the orientation and unwarping models
 const { rotation, confidence } = await service.orient(image); // rotation: 0 | 90 | 180 | 270
 ```
 
-`rotation` means what `DocumentResult.rotation` means: degrees counter-clockwise to turn the page upright. With text off, `recognize()`, `detect()` and `recognizeBoxes()` throw, and the document pipeline cannot be enabled.
+`rotation` means what `DocumentResult.rotation` means: degrees counter-clockwise to turn the page upright, so a page lying a quarter turn clockwise gives 90. Some libraries count the other way, as how far the page is already turned. With text off, `recognize()`, `detect()` and `recognizeBoxes()` throw, and the document pipeline cannot be enabled.
 
 ## Document Pipeline
 
@@ -627,7 +627,7 @@ new PaddleOcrService({ document: { enabled: true, scripts: ["v5-arabic-mobile", 
 await PaddleOcrService.downloadModels({ document: true }); // fill the cache for CI or Docker
 ```
 
-- **Boxes** are in the coordinates of your image. `rotation` says how far the page was turned.
+- **Boxes** are in the coordinates of your image. `rotation` is how far the page was turned counter-clockwise to make it upright: a page lying a quarter turn clockwise gives 90.
 - **Headers, footers, and page numbers** stay out of `markdown` unless you set `includeFurniture: true`.
 - **Right-to-left and vertical text** come out in reading order. For Japanese, use `model: MODEL_PRESETS["v5-mobile"]`.
 - **PP-DocLayoutV4** (about 134 MB) is available with `model: { layout: LAYOUT_V4_MODEL_URL }`. PP-DocLayoutV3 stays the default.

@@ -97,7 +97,10 @@ export type DocumentResult = {
   text: string;
   /** Every block, in reading order. */
   blocks: DocumentBlock[];
-  /** Degrees counter-clockwise the page was turned to make it upright. */
+  /**
+   * Degrees counter-clockwise the page was turned to make it upright: a page
+   * lying a quarter turn clockwise gives 90.
+   */
   rotation: QuarterTurn;
   /** Degrees counter-clockwise of tilt removed besides `rotation`; 0 when none was. */
   skew: number;
