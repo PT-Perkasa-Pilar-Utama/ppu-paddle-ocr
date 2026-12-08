@@ -24,7 +24,12 @@ import { bypassesCache, cacheIdentity, globalImageCache, ImageCache } from "./im
 import { readImageBytes, toCanvas } from "./image-source.js";
 import type { CoreCanvas, PlatformProvider } from "./platform.js";
 import type { OrtLike, SessionFactory } from "./session-factory.js";
-import { afterFallback, createSessionWithFallback, sessionOptionsFor } from "./session-factory.js";
+import {
+  afterFallback,
+  configuredProviders,
+  createSessionWithFallback,
+  sessionOptionsFor,
+} from "./session-factory.js";
 import type { UnwarpResult } from "./unwarping/unwarping.service.js";
 import { UnwarpingService } from "./unwarping/unwarping.service.js";
 
@@ -436,7 +441,7 @@ export abstract class BasePaddleOcrService {
     images: Iterable<BatchRecognizeInput> | AsyncIterable<BatchRecognizeInput>,
     options?: BatchRecognizeOptions
   ): Promise<AnyOcrResult[] | BatchItemResult<AnyOcrResult>[]> {
-    return collectBatch(images, options, this.options.session?.executionProviders, (image) =>
+    return collectBatch(images, options, configuredProviders(this.options), (image) =>
       this.recognize(image, options)
     );
   }
@@ -453,7 +458,7 @@ export abstract class BasePaddleOcrService {
     images: Iterable<BatchRecognizeInput> | AsyncIterable<BatchRecognizeInput>,
     options?: BatchRecognizeOptions
   ): AsyncGenerator<BatchItemResult<AnyOcrResult>> {
-    yield* streamBatch(images, options, this.options.session?.executionProviders, (image) =>
+    yield* streamBatch(images, options, configuredProviders(this.options), (image) =>
       this.recognize(image, options)
     );
   }

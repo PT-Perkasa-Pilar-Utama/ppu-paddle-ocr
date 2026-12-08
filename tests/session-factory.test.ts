@@ -1,8 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { InferenceSession } from "onnxruntime-common";
 import * as ort from "onnxruntime-node";
+import { resolveConcurrency } from "../src/core/batch.js";
 import {
   afterFallback,
+  configuredProviders,
   createSessionWithFallback,
   sessionOptionsFor,
 } from "../src/core/session-factory.js";
@@ -229,6 +231,11 @@ describe("per-model session options", () => {
       graphOptimizationLevel: "all",
     });
     expect(sessionOptionsFor(settings, "detection")).toEqual(settings.session);
+  });
+
+  test("a batch runs one image at a time when any model is on an accelerator", () => {
+    expect(resolveConcurrency("auto", configuredProviders(settings))).toBe(1);
+    expect(resolveConcurrency("auto", configuredProviders({ session: settings.session }))).toBe(4);
   });
 
   test("a fallback changes the list where it was set", () => {

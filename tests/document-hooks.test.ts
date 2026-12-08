@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RecognitionResult } from "../src/core/base-recognition.service.js";
+import type { DocumentTextLine } from "../src/core/document/hooks.js";
 import type { DocumentTextSource } from "../src/core/document/pipeline.js";
 import { DocumentPipeline } from "../src/core/document/pipeline.js";
 import type { FormulaService } from "../src/core/formula/formula.service.js";
@@ -88,20 +89,29 @@ describe("document hooks", () => {
     const seen: string[] = [];
     await pipeline(formulasRead).run(platform.createCanvas(400, 300), source([]), {
       textLines: async () => [],
-      readFormula: ({ region, regions }) => {
-        seen.push(`${region.label} of ${regions.length}`);
+      readFormula: ({ region, regions, sameFrame }) => {
+        seen.push(`${region.label} of ${regions.length}, same frame ${sameFrame}`);
         return region.label === "display_formula";
       },
     });
 
-    expect(seen).toEqual(["inline_formula of 3", "display_formula of 3"]);
+    expect(seen).toEqual([
+      "inline_formula of 3, same frame true",
+      "display_formula of 3, same frame true",
+    ]);
     expect(formulasRead).toEqual([REGIONS[2]?.box]);
   });
 
-  test("a line whose box is not a number is an error", async () => {
-    const run = pipeline([]).run(platform.createCanvas(400, 300), source([]), {
-      textLines: async () => [{ box: box(0, Number.NaN, 10, 10) }],
-    });
-    await expect(run).rejects.toThrow("textLines returned a line whose box is not finite");
+  test("a line without a finite box, or with text but no confidence, is an error", async () => {
+    const read = (line: DocumentTextLine) =>
+      pipeline([]).run(platform.createCanvas(400, 300), source([]), {
+        textLines: async () => [line],
+      });
+    await expect(read({ box: box(0, Number.NaN, 10, 10) })).rejects.toThrow(
+      "textLines returned a line whose box is not finite"
+    );
+    // SAFETY: a JavaScript caller can leave the confidence out, which the type forbids.
+    const noConfidence = { box: box(0, 0, 10, 10), text: "x" } as unknown as DocumentTextLine;
+    await expect(read(noConfidence)).rejects.toThrow('the line "x" without a confidence');
   });
 });

@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of `model`. On an RTX 3050 laptop GPU, layout ran 9 times faster on CUDA and
   SLANet_plus 5 times slower, so one setting for every model was a loss. When
   one model's providers fail, the fallback now changes only the list that
-  model used.
+  model used. `concurrency: "auto"` reads one image at a time when any model
+  is on an accelerator.
 - **Document pipeline hooks:** `recognizeDocument()` and
   `recognizeDocumentPage()` take `textLines`, which gives the page's text lines
   instead of the text detector, and `readFormula`, which can skip the formula
@@ -35,8 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   re-export of the same checkpoint. On 315 OmniDocBench display formulas it
   scored edit distance 0.175 against 0.177, at 320 CPU ms per formula against
   4,838. The document models are now about 186 MB. `model.formulaDecoderWithPast`
-  sets the cache step; a `model.formulaDecoder` given without it decodes
-  without a cache, as before.
+  sets the cache step, and `FORMULA_MODEL` has a `decoderWithPast` URL. A
+  `model.formulaDecoder` given without `formulaDecoderWithPast` decodes without
+  a cache, so code that passes `FORMULA_MODEL.decoder` by hand should also pass
+  `FORMULA_MODEL.decoderWithPast`, or it reads at the old speed.
 
 ## [6.9.0] - 2026-12-05
 

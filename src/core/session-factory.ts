@@ -22,6 +22,19 @@ export function sessionOptionsFor(settings: SessionSettings, role: ModelRole): S
 }
 
 /**
+ * Every provider the settings name, for `session` and each model of
+ * `sessions`, so a batch can tell whether any model runs on an accelerator.
+ */
+export function configuredProviders(
+  settings: SessionSettings
+): SessionOptions["executionProviders"] {
+  const own = Object.values(settings.sessions ?? {}).flatMap(
+    (options) => options?.executionProviders ?? []
+  );
+  return [...(settings.session?.executionProviders ?? []), ...own];
+}
+
+/**
  * The settings after `role`'s session fell back to `providers`, so later
  * sessions skip the provider that failed. The list changes where it was set:
  * in `sessions[role]` when that has its own, else in `session`, which every

@@ -21,6 +21,7 @@ import { collectBatch, streamBatch } from "../batch.js";
 import { toCanvas } from "../image-source.js";
 import type { CoreCanvas } from "../platform.js";
 import type { SessionFactory } from "../session-factory.js";
+import { configuredProviders } from "../session-factory.js";
 import type { TextDoubts } from "./correct-text.js";
 import { correctKnownText } from "./correct-text.js";
 import { knownTextMatches, linesToCheck } from "./known-text.js";
@@ -251,7 +252,7 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     images: Iterable<BatchRecognizeInput> | AsyncIterable<BatchRecognizeInput>,
     options?: BatchRecognizeDocumentOptions
   ): Promise<DocumentResult[] | BatchItemResult<DocumentResult>[]> {
-    return collectBatch(images, options, this.options.session?.executionProviders, (image) =>
+    return collectBatch(images, options, configuredProviders(this.options), (image) =>
       this.recognizeDocument(image, options)
     );
   }
@@ -264,7 +265,7 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     images: Iterable<BatchRecognizeInput> | AsyncIterable<BatchRecognizeInput>,
     options?: BatchRecognizeDocumentOptions
   ): AsyncGenerator<BatchItemResult<DocumentResult>> {
-    yield* streamBatch(images, options, this.options.session?.executionProviders, (image) =>
+    yield* streamBatch(images, options, configuredProviders(this.options), (image) =>
       this.recognizeDocument(image, options)
     );
   }
