@@ -147,41 +147,42 @@ export class FormulaService {
       fed.length,
     ]);
     try {
-      if (decoder.kind === "full") {
-        const { session } = decoder;
-        const results = await session.run({ input_ids: input, encoder_hidden_states: hidden });
-        return { ...lastToken(results, session.outputNames[0]), cache };
-      }
-      const first = cache.size === 0;
-      const session = first ? decoder.first : decoder.next;
+      // A cached decoder reads the encoder states once, on its first step.
+      const withCache = decoder.kind === "cached" && cache.size > 0;
+      let session: InferenceSession;
+      if (decoder.kind === "full") session = decoder.session;
+      else session = withCache ? decoder.next : decoder.first;
       const results = await session.run(
-        first
-          ? { input_ids: input, encoder_hidden_states: hidden }
-          : { input_ids: input, ...Object.fromEntries(cache) }
+        withCache
+          ? { input_ids: input, ...Object.fromEntries(cache) }
+          : { input_ids: input, encoder_hidden_states: hidden }
       );
-      // The step returns only the decoder's half of the cache; the encoder's
-      // half from the first step stays.
-      const next = new Map(cache);
-      const added: Tensor[] = [];
-      const replaced: Tensor[] = [];
-      for (const [name, value] of Object.entries(results)) {
-        if (!PRESENT.test(name)) continue;
-        const key = name.replace(PRESENT, PAST);
-        const old = cache.get(key);
-        if (old) replaced.push(old);
-        next.set(key, value);
-        added.push(value);
-      }
+      // Outputs the step keeps; every other one is released when it ends, so
+      // a full decoder that also returns a cache does not leak it.
+      const kept = new Set<Tensor>();
       try {
+        if (decoder.kind === "full")
+          return { ...lastToken(results, session.outputNames[0]), cache };
+        // The step returns only the decoder's half of the cache; the encoder's
+        // half from the first step stays.
+        const next = new Map(cache);
+        const replaced: Tensor[] = [];
+        for (const [name, value] of Object.entries(results)) {
+          if (!PRESENT.test(name)) continue;
+          const key = name.replace(PRESENT, PAST);
+          const old = cache.get(key);
+          if (old) replaced.push(old);
+          next.set(key, value);
+        }
         if (next.size === 0) throw new Error("Formula decoder returned no key and value cache.");
         const token = lastToken(results, session.outputNames[0]);
+        for (const tensor of next.values()) kept.add(tensor);
         // Replaced tensors go only after the step succeeded: on an error,
         // decode() releases `cache`, which still holds them.
         for (const tensor of replaced) tensor.dispose();
         return { ...token, cache: next };
-      } catch (error) {
-        for (const tensor of added) tensor.dispose();
-        throw error;
+      } finally {
+        for (const tensor of Object.values(results)) if (!kept.has(tensor)) tensor.dispose();
       }
     } finally {
       input.dispose();
