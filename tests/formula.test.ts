@@ -67,7 +67,10 @@ describe("the int8 formula model with a decoder cache", () => {
       const withoutCache = await full.run(canvas, crop.box);
       expect(withCache.latex).toBe(crop.fp32);
       expect(withoutCache.latex).toBe(crop.fp32);
-      expect(withCache.confidence).toBeCloseTo(withoutCache.confidence, 2);
+      // The int8 model scales its activations by their range at each step:
+      // all tokens without the cache, one with it. So the token probabilities
+      // differ a little (0.003 on macOS arm64, 0.007 on Linux x64).
+      expect(Math.abs(withCache.confidence - withoutCache.confidence)).toBeLessThan(0.02);
     }, 30_000);
   }
 });
