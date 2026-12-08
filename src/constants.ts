@@ -73,7 +73,7 @@ export const DEFAULT_PROCESSING_OPTIONS: ProcessingOptions = {
 /** Default document unwarping options - the stage is off. */
 export const DEFAULT_UNWARPING_OPTIONS: UnwarpingOptions = {
   enabled: false,
-  flatLimitDegrees: 1,
+  method: "uvdoc",
   skipLandscape: false,
 };
 

@@ -11,7 +11,6 @@ import type {
   PaddleOptions,
   RecognizeOptions,
 } from "../interface.js";
-import { UNWARPING_MODEL_URL } from "../model-catalogue.js";
 import { deepMerge } from "../utils.js";
 import { BaseDetectionService } from "./base-detection.service.js";
 import type { BaseRecognitionService, RecognitionResult } from "./base-recognition.service.js";
@@ -30,9 +29,9 @@ import {
   createSessionWithFallback,
   sessionOptionsFor,
 } from "./session-factory.js";
-import type { UnwarpResult } from "./unwarping/unwarping.service.js";
+import { loadUnwarper } from "./unwarping/load.js";
 import { checkUnwarpingOptions } from "./unwarping/options.js";
-import { UnwarpingService } from "./unwarping/unwarping.service.js";
+import type { PageUnwarper, UnwarpResult } from "./unwarping/unwarping.service.js";
 
 /**
  * OCR result grouped by detected text lines.
@@ -112,8 +111,7 @@ export abstract class BasePaddleOcrService {
   protected recognitionSession: InferenceSession | null = null;
   protected detector: BaseDetectionService | null = null;
   protected recognitor: BaseRecognitionService | null = null;
-  protected unwarpingSession: InferenceSession | null = null;
-  protected unwarper: UnwarpingService | null = null;
+  protected unwarper: PageUnwarper | null = null;
 
   protected readonly platform: PlatformProvider;
 
@@ -172,7 +170,7 @@ export abstract class BasePaddleOcrService {
     return (
       this.detectionSession !== null &&
       this.recognitionSession !== null &&
-      (!this.options.unwarping?.enabled || this.unwarpingSession !== null)
+      (!this.options.unwarping?.enabled || this.unwarper !== null)
     );
   }
 
@@ -180,10 +178,9 @@ export abstract class BasePaddleOcrService {
   public async destroy(): Promise<void> {
     await this.detectionSession?.release();
     await this.recognitionSession?.release();
-    await this.unwarpingSession?.release();
+    await this.unwarper?.release();
     this.detectionSession = null;
     this.recognitionSession = null;
-    this.unwarpingSession = null;
     this.detector = null;
     this.recognitor = null;
     this.unwarper = null;
@@ -201,18 +198,8 @@ export abstract class BasePaddleOcrService {
     createSession: SessionFactory
   ): Promise<void> {
     if (!this.options.unwarping?.enabled) return;
-
-    const modelBuffer = await loadResource(this.options.model?.unwarping, UNWARPING_MODEL_URL);
-    this.unwarpingSession = await createSession(new Uint8Array(modelBuffer), "unwarping");
-    this.unwarper = new UnwarpingService(
-      this.platform,
-      this.unwarpingSession,
-      this.options.debugging,
-      this.options.unwarping
-    );
-    this.log(
-      `Unwarping ONNX model loaded successfully\n\tinput: ${this.unwarpingSession.inputNames}\n\toutput: ${this.unwarpingSession.outputNames}`
-    );
+    this.unwarper = await loadUnwarper(this.platform, this.options, loadResource, createSession);
+    this.log(`Unwarping model ${this.options.unwarping.method ?? "uvdoc"} loaded`);
   }
 
   /**
@@ -230,7 +217,7 @@ export abstract class BasePaddleOcrService {
     return this.requireUnwarper().run(await toCanvas(this.platform, image));
   }
 
-  private requireUnwarper(): UnwarpingService {
+  private requireUnwarper(): PageUnwarper {
     if (!this.unwarper) {
       throw new Error(
         "Unwarping is not available on this service. Construct it with `unwarping: { enabled: true }` and call initialize()."
@@ -273,7 +260,7 @@ export abstract class BasePaddleOcrService {
       cacheIdentity(this.detectionSession),
       cacheIdentity(this.recognitionSession),
       cacheIdentity(this.options.recognition?.charactersDictionary),
-      unwarp ? cacheIdentity(this.unwarpingSession) : "plain",
+      unwarp ? cacheIdentity(this.unwarper) : "plain",
     ].join("|");
   }
 
