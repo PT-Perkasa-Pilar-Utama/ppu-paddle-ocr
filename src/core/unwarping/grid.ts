@@ -28,7 +28,9 @@ export type UnwarpSkipReason =
   /** The grid crosses over itself, so it is not a one-to-one map of the page. */
   | "folded"
   /** Too much of the predicted page lies outside the photo. */
-  | "out-of-frame";
+  | "out-of-frame"
+  /** The page is wider than tall, and `skipLandscape` is set. */
+  | "landscape";
 
 /** A size in pixels. */
 export type PixelSize = { width: number; height: number };

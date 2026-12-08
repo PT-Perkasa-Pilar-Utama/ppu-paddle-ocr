@@ -204,7 +204,8 @@ export abstract class BasePaddleOcrService {
     this.unwarper = new UnwarpingService(
       this.platform,
       this.unwarpingSession,
-      this.options.debugging
+      this.options.debugging,
+      this.options.unwarping
     );
     this.log(
       `Unwarping ONNX model loaded successfully\n\tinput: ${this.unwarpingSession.inputNames}\n\toutput: ${this.unwarpingSession.outputNames}`

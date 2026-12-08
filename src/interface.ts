@@ -549,6 +549,23 @@ export type UnwarpingOptions = {
    * @default false
    */
   enabled?: boolean;
+
+  /**
+   * Leave a page alone when its grid distortion, in degrees, is below this.
+   * Flat pages measured a median of 1.3 and about 2.5 at the 95th percentile,
+   * and photos of curled pages a median of 5.0, so a caller that unwarps every
+   * page can raise it to about 3.
+   * @default 1
+   */
+  flatLimitDegrees?: number;
+
+  /**
+   * Leave a landscape page (wider than tall) alone without running the model.
+   * The model's input is portrait, so a landscape page is squeezed about two
+   * times sideways, and flat slides then measure as bent.
+   * @default false
+   */
+  skipLandscape?: boolean;
 };
 
 /**

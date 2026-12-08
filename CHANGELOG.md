@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reader for a region. A line returned with text keeps it; the recognizer reads
   only the others. This lets a second OCR engine work inside the pipeline
   without replacing private members.
+- **Unwarping limits:** `unwarping: { flatLimitDegrees, skipLandscape }`.
+  Flat pages measured a grid distortion of 1.3 degrees at the median and
+  about 2.5 at the 95th percentile, above the fixed limit of 1, so unwarping
+  every page also flattened flat ones (word F1 0.9608 to 0.9392 on 86
+  Benchmars pages). The default stays 1. `skipLandscape` leaves pages wider
+  than tall alone, with the new skip reason `"landscape"`, because the model's
+  portrait input squeezes a slide about two times. `unwarp()` results now
+  carry the measured `distortion`.
 - **PDF page range:** `recognizePdf` and `recognizePdfStream` take
   `pages: [5, 6, 7]`, page numbers from 1. Only those pages are rendered and
   read, in the order given, so several processes can share one PDF.

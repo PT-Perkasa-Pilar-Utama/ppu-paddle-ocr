@@ -1244,11 +1244,13 @@ volume is bounded and known. A model URL you pass yourself is never rewritten.
 
 ### `UnwarpingOptions`
 
-| Property  |   Type    | Default | Description                                                                                                                                                 |
-| :-------- | :-------: | :-----: | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled` | `boolean` | `false` | Load the unwarping model during `initialize()` and flatten every image unless a call passes `unwarp: false`. See [Document Unwarping](#document-unwarping). |
+| Property           |   Type    | Default | Description                                                                                                                                                 |
+| :----------------- | :-------: | :-----: | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`          | `boolean` | `false` | Load the unwarping model during `initialize()` and flatten every image unless a call passes `unwarp: false`. See [Document Unwarping](#document-unwarping). |
+| `flatLimitDegrees` | `number`  |   `1`   | Leave a page alone below this grid distortion. Raise it to about 3 when every page is unwarped, flat ones included.                                         |
+| `skipLandscape`    | `boolean` | `false` | Leave pages wider than tall alone, without running the model.                                                                                               |
 
-`DEFAULT_UNWARPING_OPTIONS` holds the default. The package also exports `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, and `UnwarpSkipReason`.
+`DEFAULT_UNWARPING_OPTIONS` holds the default. `unwarp()` returns the page's grid `distortion` in degrees. The package also exports `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, and `UnwarpSkipReason`.
 
 ### `DocumentOptions`
 
