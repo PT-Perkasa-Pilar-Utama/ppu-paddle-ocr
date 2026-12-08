@@ -38,7 +38,9 @@ export function splitOptions<T extends object>(options?: PaddleOptions & T): Spl
     session,
     sessions,
     processing,
+    text,
     unwarping,
+    pageOrientation,
     document,
     ...perCall
   } = options;
@@ -51,7 +53,9 @@ export function splitOptions<T extends object>(options?: PaddleOptions & T): Spl
       session,
       sessions,
       processing,
+      text,
       unwarping,
+      pageOrientation,
       document,
     },
     perCall,

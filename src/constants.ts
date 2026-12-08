@@ -5,11 +5,13 @@ import type {
   DebuggingOptions,
   DetectionOptions,
   DocumentOptions,
+  PageOrientationOptions,
   PaddleOptions,
   ProcessingEngine,
   ProcessingOptions,
   RecognitionOptions,
   SessionOptions,
+  TextOptions,
   UnwarpingOptions,
 } from "./interface.js";
 
@@ -70,6 +72,12 @@ export const DEFAULT_PROCESSING_OPTIONS: ProcessingOptions = {
   engine: DEFAULT_PROCESSING_ENGINE,
 };
 
+/** Default text options - detection and recognition load. */
+export const DEFAULT_TEXT_OPTIONS: TextOptions = { enabled: true };
+
+/** Default page orientation options - the classifier loads only with the document pipeline. */
+export const DEFAULT_PAGE_ORIENTATION_OPTIONS: PageOrientationOptions = { enabled: false };
+
 /** Default document unwarping options - the stage is off. */
 export const DEFAULT_UNWARPING_OPTIONS: UnwarpingOptions = {
   enabled: false,
@@ -96,6 +104,8 @@ export const DEFAULT_PADDLE_OPTIONS: PaddleOptions = {
   debugging: DEFAULT_DEBUGGING_OPTIONS,
   session: DEFAULT_SESSION_OPTIONS,
   processing: DEFAULT_PROCESSING_OPTIONS,
+  text: DEFAULT_TEXT_OPTIONS,
   unwarping: DEFAULT_UNWARPING_OPTIONS,
+  pageOrientation: DEFAULT_PAGE_ORIENTATION_OPTIONS,
   document: DEFAULT_DOCUMENT_OPTIONS,
 };

@@ -77,6 +77,13 @@ describe("document pipeline on the web runtime", () => {
     expect(markdown.indexOf("Harbor crews")).toBeLessThan(markdown.indexOf("Each sensor"));
   }, 120_000);
 
+  test("orient() uses the document pipeline's classifier", async () => {
+    const page = await Bun.file(`${import.meta.dir}/fixtures/document-page.png`).arrayBuffer();
+    const { rotation, confidence } = await service.orient(page);
+    expect(rotation).toBe(0);
+    expect(confidence).toBeGreaterThan(0.6);
+  }, 60_000);
+
   test("ocrDocument turns the pipeline on and keeps the stages that are off", async () => {
     const page = await Bun.file(`${import.meta.dir}/fixtures/inline-formula.png`).arrayBuffer();
     const { markdown } = await web.ocrDocument(page, {

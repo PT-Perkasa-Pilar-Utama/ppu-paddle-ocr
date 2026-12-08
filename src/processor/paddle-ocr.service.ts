@@ -16,6 +16,7 @@ import {
   DEFAULT_MODEL_URLS,
   ACCURATE_TABLE_MODEL,
   DOCUMENT_MODEL_URLS,
+  PAGE_ORIENTATION_MODEL_URL,
   UNWARPING_MODEL_URL,
 } from "../model-catalogue.js";
 import { parseDictionary } from "../utils.js";
@@ -101,18 +102,8 @@ export class PaddleOcrService extends BaseDocumentOcrService {
 
       const engine = this.options.processing?.engine || "opencv";
 
-      const [detModelBuffer, recModelBuffer, dictBuffer] = await Promise.all([
-        this._loadResource(this.options.model?.detection, DEFAULT_MODEL_URLS.detection),
-        this._loadResource(this.options.model?.recognition, DEFAULT_MODEL_URLS.recognition),
-        this._loadResource(
-          this.options.model?.charactersDictionary,
-          DEFAULT_MODEL_URLS.charactersDictionary
-        ),
-      ]);
-
-      const [detectionSession, recognitionSession] = await Promise.all([
-        this._createSession(new Uint8Array(detModelBuffer), "detection"),
-        this._createSession(new Uint8Array(recModelBuffer), "recognition"),
+      await Promise.all([
+        this.textEnabled() ? this.initializeText() : Promise.resolve(),
         engine === "opencv" ? ImageProcessor.initRuntime() : Promise.resolve(),
         this.initializeUnwarping(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
@@ -122,50 +113,72 @@ export class PaddleOcrService extends BaseDocumentOcrService {
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
           (modelData, role) => this._createSession(modelData, role)
         ),
+        this.initializePageOrientation(
+          (source, defaultUrl) => this._loadResource(source, defaultUrl),
+          (modelData, role) => this._createSession(modelData, role)
+        ),
       ]);
-
-      this.detectionSession = detectionSession;
-      this.recognitionSession = recognitionSession;
-
-      if (this.options.model) this.options.model.detection = detModelBuffer;
-      if (this.options.model) this.options.model.recognition = recModelBuffer;
-      this.log(
-        `Detection ONNX model loaded successfully\n\tinput: ${detectionSession.inputNames}\n\toutput: ${detectionSession.outputNames}`
-      );
-      this.log(
-        `Recognition ONNX model loaded successfully\n\tinput: ${recognitionSession.inputNames}\n\toutput: ${recognitionSession.outputNames}`
-      );
-
-      const charactersDictionary = parseDictionary(dictBuffer);
-
-      if (charactersDictionary.length === 0) {
-        throw new Error("Character dictionary is empty or could not be loaded.");
-      }
-
-      if (this.options.model) this.options.model.charactersDictionary = dictBuffer;
-      if (this.options.recognition)
-        this.options.recognition.charactersDictionary = charactersDictionary;
-      this.log(`Character dictionary loaded with ${charactersDictionary.length} entries.`);
-
-      this.detector = new DetectionService(
-        detectionSession,
-        this.options.detection,
-        this.options.debugging,
-        engine
-      );
-      this.recognitor = new RecognitionService(
-        recognitionSession,
-        this.options.recognition,
-        this.options.debugging,
-        engine
-      );
-
-      if (this.options.model) this.options.model.detection = undefined;
-      if (this.options.model) this.options.model.recognition = undefined;
     } catch (error) {
       console.error("Failed to initialize PaddleOcrService:", error);
       throw error;
     }
+  }
+
+  /** Load the text detection and recognition models and the dictionary. */
+  private async initializeText(): Promise<void> {
+    const engine = this.options.processing?.engine || "opencv";
+    const [detModelBuffer, recModelBuffer, dictBuffer] = await Promise.all([
+      this._loadResource(this.options.model?.detection, DEFAULT_MODEL_URLS.detection),
+      this._loadResource(this.options.model?.recognition, DEFAULT_MODEL_URLS.recognition),
+      this._loadResource(
+        this.options.model?.charactersDictionary,
+        DEFAULT_MODEL_URLS.charactersDictionary
+      ),
+    ]);
+
+    const [detectionSession, recognitionSession] = await Promise.all([
+      this._createSession(new Uint8Array(detModelBuffer), "detection"),
+      this._createSession(new Uint8Array(recModelBuffer), "recognition"),
+    ]);
+
+    this.detectionSession = detectionSession;
+    this.recognitionSession = recognitionSession;
+
+    if (this.options.model) this.options.model.detection = detModelBuffer;
+    if (this.options.model) this.options.model.recognition = recModelBuffer;
+    this.log(
+      `Detection ONNX model loaded successfully\n\tinput: ${detectionSession.inputNames}\n\toutput: ${detectionSession.outputNames}`
+    );
+    this.log(
+      `Recognition ONNX model loaded successfully\n\tinput: ${recognitionSession.inputNames}\n\toutput: ${recognitionSession.outputNames}`
+    );
+
+    const charactersDictionary = parseDictionary(dictBuffer);
+
+    if (charactersDictionary.length === 0) {
+      throw new Error("Character dictionary is empty or could not be loaded.");
+    }
+
+    if (this.options.model) this.options.model.charactersDictionary = dictBuffer;
+    if (this.options.recognition)
+      this.options.recognition.charactersDictionary = charactersDictionary;
+    this.log(`Character dictionary loaded with ${charactersDictionary.length} entries.`);
+
+    this.detector = new DetectionService(
+      detectionSession,
+      this.options.detection,
+      this.options.debugging,
+      engine
+    );
+    this.recognitor = new RecognitionService(
+      recognitionSession,
+      this.options.recognition,
+      this.options.debugging,
+      engine
+    );
+
+    if (this.options.model) this.options.model.detection = undefined;
+    if (this.options.model) this.options.model.recognition = undefined;
   }
 
   /**
@@ -279,6 +292,8 @@ export class PaddleOcrService extends BaseDocumentOcrService {
    *   `unwarping.enabled` is set.
    * @param options.arbdr - Also download ArbDR's three models (about 95 MB),
    *   for `unwarping: { method: "arbdr" }`.
+   * @param options.pageOrientation - Also download the page orientation model
+   *   (about 7 MB), for `pageOrientation: { enabled: true }`.
    * @param options.document - Also download the models of every document
    *   stage (about 186 MB), which `initialize()` fetches only when
    *   `document.enabled` is set. Models for `document.scripts` are not included.
@@ -289,6 +304,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
     verbose?: boolean;
     unwarping?: boolean;
     arbdr?: boolean;
+    pageOrientation?: boolean;
     document?: boolean;
     accurateTables?: boolean;
   }): Promise<void> {
@@ -299,6 +315,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
       DEFAULT_MODEL_URLS.charactersDictionary,
       ...(options?.unwarping ? [UNWARPING_MODEL_URL] : []),
       ...(options?.arbdr ? Object.values(ARBDR_MODEL) : []),
+      ...(options?.pageOrientation ? [PAGE_ORIENTATION_MODEL_URL] : []),
       ...(options?.document ? DOCUMENT_MODEL_URLS : []),
       ...(options?.accurateTables ? Object.values(ACCURATE_TABLE_MODEL) : []),
     ];

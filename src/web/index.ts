@@ -100,6 +100,8 @@ export type {
   RecognizeDocumentOptions,
   SessionOptions,
   UnwarpingMethod,
+  PageOrientationOptions,
+  TextOptions,
   UnwarpingOptions,
 } from "../interface.js";
 
@@ -109,7 +111,10 @@ export { DetectionService } from "./detection.service.web.js";
 export type { RecognitionResult } from "../core/base-recognition.service.js";
 export { RecognitionService } from "./recognition.service.web.js";
 
-export type { DocumentPage } from "../core/document/base-document-ocr.service.js";
+export type {
+  DocumentPage,
+  PageOrientationResult,
+} from "../core/document/base-document-ocr.service.js";
 export type {
   CodeBlock,
   DocumentBlock,
@@ -146,6 +151,8 @@ export {
   DEFAULT_PROCESSING_ENGINE,
   DEFAULT_PROCESSING_OPTIONS,
   DEFAULT_RECOGNITION_OPTIONS,
+  DEFAULT_PAGE_ORIENTATION_OPTIONS,
+  DEFAULT_TEXT_OPTIONS,
   DEFAULT_UNWARPING_OPTIONS,
 } from "../constants.js";
 

@@ -552,6 +552,31 @@ export type ProcessingOptions = {
  * the prediction is unusable; the image is then read as if the stage were off.
  * Boxes are always returned in the coordinates of the image you passed in.
  */
+/** Controls the text detection and recognition models behind `recognize()` and `detect()`. */
+export type TextOptions = {
+  /**
+   * Load the detection and recognition models and the dictionary during
+   * `initialize()`. Set it to `false` for a service used only for `unwarp()`
+   * or `orient()`; `recognize()` and `detect()` then throw.
+   * @default true
+   */
+  enabled?: boolean;
+};
+
+/**
+ * Controls the page orientation classifier behind `orient()`. Named apart
+ * from the document stage switch `orientation`, which a call can also take.
+ */
+export type PageOrientationOptions = {
+  /**
+   * Load the page orientation model (PP-LCNet doc_ori, about 7 MB) during
+   * `initialize()` for `orient()`. A document pipeline with its orientation
+   * stage on already loads it, and `orient()` uses that one.
+   * @default false
+   */
+  enabled?: boolean;
+};
+
 /** The page unwarping model: UVDoc, or ArbDR in its fast mode. */
 export type UnwarpingMethod = "uvdoc" | "arbdr";
 
@@ -641,9 +666,19 @@ export type PaddleOptions = {
   processing?: ProcessingOptions;
 
   /**
+   * Controls the text detection and recognition models.
+   */
+  text?: TextOptions;
+
+  /**
    * Controls the document unwarping stage.
    */
   unwarping?: UnwarpingOptions;
+
+  /**
+   * Controls the page orientation classifier behind `orient()`.
+   */
+  pageOrientation?: PageOrientationOptions;
 
   /**
    * Controls the document pipeline behind `recognizeDocument()`.

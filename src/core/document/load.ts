@@ -44,6 +44,8 @@ function parseCharacters(source: ArrayBuffer): string[] {
 /** Everything the document pipeline loaded, and how to release it. */
 export type LoadedDocument = {
   pipeline: DocumentPipeline;
+  /** The page orientation classifier, which orient() also uses; null when the stage is off. */
+  orientation: PageOrientationService | null;
   scripts: ScriptReader[];
   release: () => Promise<void>;
 };
@@ -189,7 +191,7 @@ export async function loadDocument(
 
     const deskew = document.deskew ?? true;
     const stages = { layout, orientation, textlineOrientation, tables, formulas, deskew };
-    return { pipeline: new DocumentPipeline(platform, stages), scripts, release };
+    return { pipeline: new DocumentPipeline(platform, stages), orientation, scripts, release };
   } catch (error) {
     await release();
     throw error;
