@@ -125,6 +125,20 @@ describe("web OCR service (onnxruntime-web under the polyfilled runtime)", () =>
     expect(result.text).toBeEmpty();
   }, 60000);
 
+  test("reads given boxes in order without the detector on the web path", async () => {
+    service = new WebPaddleOcrService({
+      model: { detection: v6Det, recognition: v6Rec, charactersDictionary: v6Dict },
+      processing: { engine: "canvas-native" },
+    });
+    await service.initialize();
+
+    const { boxes } = await service.detect(smallBuffer);
+    const read = await service.recognizeBoxes(smallBuffer, boxes.toReversed());
+    expect(read).toHaveLength(boxes.length);
+    read.forEach((result, i) => expect(result.box).toBe(boxes[boxes.length - 1 - i]));
+    expect(read.every((result) => result.text.length > 0)).toBe(true);
+  }, 60000);
+
   test("one-shot ocr runs through the web runtime", async () => {
     const result = await webOcr(smallBuffer, {
       model: { detection: v6Det, recognition: v6Rec, charactersDictionary: v6Dict },

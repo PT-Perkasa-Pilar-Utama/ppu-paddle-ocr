@@ -100,6 +100,8 @@ await service.detect(imageBuffer, { saveCropsTo: "./regions" });
 
 `DetectOptions` extends `DetectionOptions`, so any tuning field (`maxSideLength`, `minimumAreaThreshold`, paddings, `mean`, `stdDeviation`) can be overridden per call without touching the service defaults. Platform limits: `saveCropsTo` is ignored on web/mobile (no filesystem); `crop: true` throws on React Native (the Skia canvas has no PNG encoder). `detect()` results are not cached - the result cache only covers `recognize()`.
 
+`service.recognizeBoxes(image, boxes)` is the other half: it reads boxes the caller already has (another detector's, or padded `detect()` boxes) with the service's recognizer, without running detection. It returns one `{ text, confidence, box }` per box in the order given, with the caller's box object; nothing is padded, sorted, grouped into lines, filtered by `minimumConfidence`, or cached. A zero-area or out-of-image box reads as `""` with confidence 0; a box with a non-finite field throws.
+
 ## Flattening curled or tilted photos: document unwarping
 
 Document unwarping flattens a photo of a curled, folded, or tilted page before text detection, so text lines are straight when they are detected and read. It is **opt-in and off by default**. The term is "unwarping"; the per-call flag is `unwarp`. (`flatten` is a different, unrelated option: it returns a flat result list.)
