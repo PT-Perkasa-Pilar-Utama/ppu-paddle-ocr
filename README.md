@@ -1253,7 +1253,7 @@ volume is bounded and known. A model URL you pass yourself is never rewritten.
 | `flatLimitDegrees` |       `number`       | `1`, ArbDR `2` | Leave a page alone below this distortion. With UVDoc, raise it to about 3 when every page is unwarped, flat ones included.                                  |
 | `skipLandscape`    |      `boolean`       |    `false`     | Leave pages wider than tall alone, without running the model.                                                                                               |
 
-`DEFAULT_UNWARPING_OPTIONS` holds the default. `unwarp()` returns the page's grid `distortion` in degrees. The package also exports `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, and `UnwarpSkipReason`.
+`DEFAULT_UNWARPING_OPTIONS` holds the default. `unwarp()` returns how bent the page measured, as `distortion` in degrees (UVDoc's grid distortion, or ArbDR's bend). The package also exports `UNWARPING_MODEL_URL` and the types `UnwarpingOptions`, `UnwarpResult`, `UnwarpMapping`, and `UnwarpSkipReason`.
 
 ### `DocumentOptions`
 

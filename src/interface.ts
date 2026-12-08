@@ -566,8 +566,8 @@ export type UnwarpingOptions = {
   /**
    * The model that flattens the page. `"uvdoc"` is one model (about 30 MB).
    * `"arbdr"` is ArbDR in its fast mode, three models (about 95 MB) that took
-   * about twice UVDoc's time per photo and read 130 DocUNet photos at 0.8603
-   * word F1 against 0.7794 (issue #183).
+   * about twice UVDoc's time per photo. With snow-ocr reading the pages, 130
+   * DocUNet photos scored 0.8603 word F1 with it against 0.7794 (issue #183).
    * @default "uvdoc"
    */
   method?: UnwarpingMethod;
