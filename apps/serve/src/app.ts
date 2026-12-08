@@ -85,7 +85,7 @@ if (config.docsEnabled) {
         openapi: "3.1.0",
         info: {
           title: "ppu-paddle-ocr-serve",
-          version: "0.7.3",
+          version: "0.7.4",
           description: "REST API serving ppu-paddle-ocr. POST an image, get OCR JSON.",
         },
         components: {

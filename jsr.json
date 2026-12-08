@@ -1,6 +1,6 @@
 {
   "name": "@snowfluke/ppu-paddle-ocr",
-  "version": "6.10.0",
+  "version": "6.11.0",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",

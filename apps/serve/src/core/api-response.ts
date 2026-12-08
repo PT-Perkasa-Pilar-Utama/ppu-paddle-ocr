@@ -5,7 +5,7 @@ import * as v from "valibot";
 import type { Env } from "./types.js";
 
 /** API version surfaced in every response envelope. */
-export const API_VERSION = "0.7.3";
+export const API_VERSION = "0.7.4";
 
 /** Success envelope shape: `{ status, version, metadata: { id, ... }, data }`. */
 export type SuccessEnvelope<T> = {
