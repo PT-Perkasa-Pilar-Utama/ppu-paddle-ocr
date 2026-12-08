@@ -30,6 +30,7 @@ import {
   sessionOptionsFor,
 } from "./session-factory.js";
 import { loadUnwarper } from "./unwarping/load.js";
+import { checkTextOptions, requireText, textEnabled } from "./text-options.js";
 import { checkUnwarpingOptions } from "./unwarping/options.js";
 import type { PageUnwarper, UnwarpResult } from "./unwarping/unwarping.service.js";
 
@@ -128,24 +129,12 @@ export abstract class BasePaddleOcrService {
     this.options.session = this.options.session || DEFAULT_PADDLE_OPTIONS.session;
     // Before initialize() downloads or opens a model it would then leave open.
     checkUnwarpingOptions(this.options.unwarping);
-    if (this.options.document?.enabled && !this.textEnabled()) {
-      throw new Error(
-        "The document pipeline reads text, so it cannot run with `text: { enabled: false }`."
-      );
-    }
+    checkTextOptions(this.options);
   }
 
   /** Whether the text detection and recognition models load; on unless `text.enabled` is false. */
   protected textEnabled(): boolean {
-    return this.options.text?.enabled !== false;
-  }
-
-  private requireText(): void {
-    if (!this.textEnabled()) {
-      throw new Error(
-        "Text detection and recognition are off on this service. Construct it without `text: { enabled: false }`."
-      );
-    }
+    return textEnabled(this.options);
   }
 
   protected log(message: string): void {
@@ -293,7 +282,7 @@ export abstract class BasePaddleOcrService {
     image: ArrayBuffer | CoreCanvas | string,
     options?: RecognizeOptions
   ): Promise<PaddleOcrResult | FlattenedPaddleOcrResult> {
-    this.requireText();
+    requireText(this.options);
     if (!this.detector || !this.recognitor) {
       await this.initSessions();
     }
@@ -394,7 +383,7 @@ export abstract class BasePaddleOcrService {
     image: ArrayBuffer | CoreCanvas | string,
     boxes: readonly Box[]
   ): Promise<RecognitionResult[]> {
-    this.requireText();
+    requireText(this.options);
     if (!this.recognitor) await this.initSessions();
     const canvas = await toCanvas(this.platform, image);
     // SAFETY: as in recognize(), initialize() sets the recognizer and the
@@ -419,7 +408,7 @@ export abstract class BasePaddleOcrService {
     image: ArrayBuffer | CoreCanvas | string,
     options?: DetectOptions
   ): Promise<DetectResult> {
-    this.requireText();
+    requireText(this.options);
     if (!this.detector) {
       await this.initSessions();
     }
