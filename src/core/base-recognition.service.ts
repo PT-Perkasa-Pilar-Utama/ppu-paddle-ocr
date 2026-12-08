@@ -205,6 +205,45 @@ export class BaseRecognitionService {
   }
 
   /**
+   * Read the text in each of `boxes`, in the order given: one result per box,
+   * carrying the box as given. Unlike {@link run}, nothing is sorted, grouped
+   * or dropped for low confidence, and errors are thrown. A box with no area
+   * reads as empty text with confidence 0.
+   */
+  async readBoxes(
+    canvas: CoreCanvas,
+    boxes: readonly Box[],
+    charactersDictionary?: string[]
+  ): Promise<RecognitionResult[]> {
+    for (const box of boxes) {
+      if (![box.x, box.y, box.width, box.height].every(Number.isFinite)) {
+        throw new Error(`A box to read is not finite numbers: ${JSON.stringify(box)}.`);
+      }
+    }
+    const readable = boxes.flatMap((box, index) =>
+      box.width > 0 && box.height > 0 ? [{ box, index }] : []
+    );
+    const results = boxes.map((box) => ({ text: "", confidence: 0, box }));
+    if (readable.length === 0) return results;
+
+    // The same crop-source cap as run(): crops are cut from a copy no larger
+    // than maxCropSourceSideLength, with the boxes scaled to match.
+    const { canvas: cropCanvas, ratio } = this.buildCropCanvas(canvas);
+    const ctx = this.buildContext();
+    const crops = readable.map(({ box }) =>
+      rotateTallCropIfNeeded(
+        cropRegion(cropCanvas, ratio === 1 ? box : scaleBox(box, ratio), this.platform.canvas),
+        ctx
+      )
+    );
+    const read = await recognizeBestCrops(crops, ctx, charactersDictionary);
+    readable.forEach(({ box, index }, i) => {
+      results[index] = { text: read[i]?.text ?? "", confidence: read[i]?.confidence ?? 0, box };
+    });
+    return results;
+  }
+
+  /**
    * Builds the strategy context from this service's state.
    */
   private buildContext(perCallOptions?: RecognizeOptions): RecognitionContext {

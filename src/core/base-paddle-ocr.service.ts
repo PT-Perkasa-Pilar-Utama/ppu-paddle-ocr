@@ -360,6 +360,33 @@ export abstract class BasePaddleOcrService {
   }
 
   /**
+   * Read the text at boxes you already have, without running the detector.
+   *
+   * Uses the same model, dictionary and sessions as {@link recognize}. Boxes
+   * are in the image's pixels and are read as given, with no padding added.
+   * Returns one result per box, in the order given, carrying the box as given:
+   * nothing is sorted, grouped into lines, dropped for low confidence, or
+   * cached. A box with no area reads as empty text with confidence 0.
+   *
+   * @param image - The source image as an `ArrayBuffer`, platform canvas, or URL/path string.
+   * @param boxes - The text lines to read, in the image's pixels.
+   */
+  public async recognizeBoxes(
+    image: ArrayBuffer | CoreCanvas | string,
+    boxes: readonly Box[]
+  ): Promise<RecognitionResult[]> {
+    if (!this.recognitor) await this.initSessions();
+    const canvas = await toCanvas(this.platform, image);
+    // SAFETY: as in recognize(), initialize() sets the recognizer and the
+    // guard above rejects an uninitialized service.
+    return (this.recognitor as BaseRecognitionService).readBoxes(
+      canvas,
+      boxes,
+      this.options.recognition?.charactersDictionary
+    );
+  }
+
+  /**
    * Run text detection only (no recognition) on an image.
    *
    * @param image - The source image as an `ArrayBuffer`, platform canvas, or URL/path string.

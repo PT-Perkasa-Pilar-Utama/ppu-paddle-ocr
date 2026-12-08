@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Recognition at given boxes:** `recognizeBoxes(image, boxes)` reads text
+  lines at boxes the caller already has, such as another detector's, without
+  running the detector. It uses the same model, dictionary and sessions as
+  `recognize()`, and returns one result per box in the order given, with the
+  box as given: nothing is padded, sorted, grouped or dropped for low
+  confidence. On every entry point.
+
 ## [6.10.0] - 2026-12-08
 
 ### Added

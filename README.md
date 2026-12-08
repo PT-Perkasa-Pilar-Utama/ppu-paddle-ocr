@@ -322,6 +322,17 @@ Also available as the CLI `detect` command and the serve app's
 `POST /v1/detect` - see [Command Line](#command-line) and
 [`apps/serve`](/apps/serve/README.md).
 
+### Recognition at Given Boxes
+
+`recognizeBoxes()` reads boxes you already have, such as another detector's,
+without running the detector. It returns one result per box, in the order
+given, and does not pad, sort, group, or drop any of them.
+
+```ts
+const results = await service.recognizeBoxes(imageBuffer, boxes);
+// results[i]: { text, confidence, box: boxes[i] }
+```
+
 ## Command Line
 
 The package ships a `bin`, so you can OCR without writing any code. In a project that has `ppu-paddle-ocr` and `onnxruntime-node` installed, `bunx`/`npx` resolve the local install directly; for zero-install runs use `npx -p onnxruntime-node -p ppu-paddle-ocr ppu-paddle-ocr <args>` or a [global install](#cli-global-install):
