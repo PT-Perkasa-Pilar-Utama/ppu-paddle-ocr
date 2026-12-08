@@ -113,18 +113,8 @@ export class PaddleOcrService extends BaseDocumentOcrService {
 
       await this._resolveSessionExecutionProviders();
 
-      const [detModelBuffer, recModelBuffer, dictBuffer] = await Promise.all([
-        this._loadResource(this.options.model?.detection, DEFAULT_MODEL_URLS.detection),
-        this._loadResource(this.options.model?.recognition, DEFAULT_MODEL_URLS.recognition),
-        this._loadResource(
-          this.options.model?.charactersDictionary,
-          DEFAULT_MODEL_URLS.charactersDictionary
-        ),
-      ]);
-
-      const [detectionSession, recognitionSession] = await Promise.all([
-        this._createSession(new Uint8Array(detModelBuffer), "detection"),
-        this._createSession(new Uint8Array(recModelBuffer), "recognition"),
+      await Promise.all([
+        this.textEnabled() ? this.initializeText() : Promise.resolve(),
         this.initializeUnwarping(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
           (modelData, role) => this._createSession(modelData, role)
@@ -133,52 +123,73 @@ export class PaddleOcrService extends BaseDocumentOcrService {
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
           (modelData, role) => this._createSession(modelData, role)
         ),
+        this.initializePageOrientation(
+          (source, defaultUrl) => this._loadResource(source, defaultUrl),
+          (modelData, role) => this._createSession(modelData, role)
+        ),
       ]);
-
-      this.detectionSession = detectionSession;
-      this.recognitionSession = recognitionSession;
-
-      if (this.options.model) this.options.model.detection = detModelBuffer;
-      if (this.options.model) this.options.model.recognition = recModelBuffer;
-      this.log(
-        `Detection ONNX model loaded successfully\n\tinput: ${detectionSession.inputNames}\n\toutput: ${detectionSession.outputNames}`
-      );
-      this.log(
-        `Recognition ONNX model loaded successfully\n\tinput: ${recognitionSession.inputNames}\n\toutput: ${recognitionSession.outputNames}`
-      );
-
-      const charactersDictionary = parseDictionary(dictBuffer);
-
-      if (charactersDictionary.length === 0) {
-        throw new Error("Character dictionary is empty or could not be loaded.");
-      }
-
-      if (this.options.model) this.options.model.charactersDictionary = dictBuffer;
-      if (this.options.recognition)
-        this.options.recognition.charactersDictionary = charactersDictionary;
-      this.log(`Character dictionary loaded with ${charactersDictionary.length} entries.`);
-
-      this.detector = new DetectionService(
-        // SAFETY: the session came from this class's own createSession above,
-        // so it is the runtime type DetectionService expects; only the two
-        // packages' declarations of it differ.
-        detectionSession as unknown as ort.InferenceSession,
-        this.options.detection,
-        this.options.debugging
-      );
-      this.recognitor = new RecognitionService(
-        // SAFETY: as with the detection session above.
-        recognitionSession as unknown as ort.InferenceSession,
-        this.options.recognition,
-        this.options.debugging
-      );
-
-      if (this.options.model) this.options.model.detection = undefined;
-      if (this.options.model) this.options.model.recognition = undefined;
     } catch (error) {
       console.error("Failed to initialize PaddleOcrService Web:", error);
       throw error;
     }
+  }
+
+  /** Load the text detection and recognition models and the dictionary. */
+  private async initializeText(): Promise<void> {
+    const [detModelBuffer, recModelBuffer, dictBuffer] = await Promise.all([
+      this._loadResource(this.options.model?.detection, DEFAULT_MODEL_URLS.detection),
+      this._loadResource(this.options.model?.recognition, DEFAULT_MODEL_URLS.recognition),
+      this._loadResource(
+        this.options.model?.charactersDictionary,
+        DEFAULT_MODEL_URLS.charactersDictionary
+      ),
+    ]);
+
+    const [detectionSession, recognitionSession] = await Promise.all([
+      this._createSession(new Uint8Array(detModelBuffer), "detection"),
+      this._createSession(new Uint8Array(recModelBuffer), "recognition"),
+    ]);
+
+    this.detectionSession = detectionSession;
+    this.recognitionSession = recognitionSession;
+
+    if (this.options.model) this.options.model.detection = detModelBuffer;
+    if (this.options.model) this.options.model.recognition = recModelBuffer;
+    this.log(
+      `Detection ONNX model loaded successfully\n\tinput: ${detectionSession.inputNames}\n\toutput: ${detectionSession.outputNames}`
+    );
+    this.log(
+      `Recognition ONNX model loaded successfully\n\tinput: ${recognitionSession.inputNames}\n\toutput: ${recognitionSession.outputNames}`
+    );
+
+    const charactersDictionary = parseDictionary(dictBuffer);
+
+    if (charactersDictionary.length === 0) {
+      throw new Error("Character dictionary is empty or could not be loaded.");
+    }
+
+    if (this.options.model) this.options.model.charactersDictionary = dictBuffer;
+    if (this.options.recognition)
+      this.options.recognition.charactersDictionary = charactersDictionary;
+    this.log(`Character dictionary loaded with ${charactersDictionary.length} entries.`);
+
+    this.detector = new DetectionService(
+      // SAFETY: the session came from this class's own createSession above,
+      // so it is the runtime type DetectionService expects; only the two
+      // packages' declarations of it differ.
+      detectionSession as unknown as ort.InferenceSession,
+      this.options.detection,
+      this.options.debugging
+    );
+    this.recognitor = new RecognitionService(
+      // SAFETY: as with the detection session above.
+      recognitionSession as unknown as ort.InferenceSession,
+      this.options.recognition,
+      this.options.debugging
+    );
+
+    if (this.options.model) this.options.model.detection = undefined;
+    if (this.options.model) this.options.model.recognition = undefined;
   }
 
   /**

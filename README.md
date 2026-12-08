@@ -570,6 +570,23 @@ For photographed pages, `unwarping: { enabled: true, method: "arbdr" }` uses [Ar
 
 Boxes stay in the coordinates of your image. On the CLI, add `--unwarp`. On the [REST server](/apps/serve/README.md), set `UNWARPING_ENABLED=true`. To use your own model, set `model.unwarping`; [`examples/export-unwarping-grid-onnx.py`](./examples/export-unwarping-grid-onnx.py) converts a stock `UVDoc.onnx`.
 
+## Page Orientation and Single Stages
+
+`orient()` tells which quarter turn makes a page upright, with the document pipeline's page orientation classifier, and without layout or recognition. `text: { enabled: false }` skips the detection and recognition models, for a service used only for single stages.
+
+```ts
+const service = new PaddleOcrService({
+  text: { enabled: false },
+  pageOrientation: { enabled: true }, // about 7 MB
+  unwarping: { enabled: true },
+});
+await service.initialize(); // loads only the orientation and unwarping models
+
+const { rotation, confidence } = await service.orient(image); // rotation: 0 | 90 | 180 | 270
+```
+
+`rotation` means what `DocumentResult.rotation` means: degrees counter-clockwise to turn the page upright. With text off, `recognize()`, `detect()` and `recognizeBoxes()` throw, and the document pipeline cannot be enabled.
+
 ## Document Pipeline
 
 `recognizeDocument()` returns a page's blocks in reading order, and the page as Markdown. It is off by default.

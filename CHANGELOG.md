@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `recognize()`, and returns one result per box in the order given, with the
   box as given: nothing is padded, sorted, grouped or dropped for low
   confidence. On every entry point.
+- **Page orientation alone:** `orient(image)` returns `{ rotation, confidence }`
+  from the page orientation classifier (PP-LCNet doc_ori) without layout or
+  recognition, with the same meaning as `DocumentResult.rotation`. It needs
+  `pageOrientation: { enabled: true }`, or the document pipeline with its
+  orientation stage on, whose classifier it reuses.
+- **Services without text models:** `text: { enabled: false }` makes
+  `initialize()` skip text detection, recognition and the dictionary, for a
+  service used only for `unwarp()` or `orient()`. `recognize()`, `detect()`
+  and `recognizeBoxes()` then throw, and the document pipeline cannot be
+  enabled.
 
 ## [6.10.0] - 2026-12-08
 

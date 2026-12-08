@@ -80,6 +80,10 @@ Pass `{ flatten: true }` to get the flat shape - useful for search indexing or w
 
 If detection finds zero boxes, `recognize()` returns an empty result (`text: ""`, `lines: []` or `results: []`, `confidence: 0`) - it does not throw. Callers should branch on `result.lines.length === 0` (or `result.text === ""`) rather than wrapping in try/catch.
 
+## Single stages: `orient()` and `text: { enabled: false }`
+
+`service.orient(image)` returns `{ rotation: 0 | 90 | 180 | 270, confidence }` from the page orientation classifier (PP-LCNet doc_ori), the same meaning as `DocumentResult.rotation`, without layout or recognition. It needs `pageOrientation: { enabled: true }` (loads ~7 MB), or the document pipeline with its orientation stage on, whose classifier it reuses. It is the classifier's answer alone: the document pipeline turns a page only at confidence 0.6 or more, and keeps a half turn only when the page reads better turned. `text: { enabled: false }` makes `initialize()` skip detection, recognition and the dictionary, for a service used only for `unwarp()` or `orient()`; `recognize()`/`detect()`/`recognizeBoxes()` then throw, and `document.enabled` with text off throws at construction. The option is `pageOrientation`, not `orientation`, because `orientation` is the per-call document stage switch.
+
 ## Detection-only inference: `detect()`
 
 For a single image, the package entry points also export one-shot `ocr()` and

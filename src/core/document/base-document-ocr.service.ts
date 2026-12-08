@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
+import type { InferenceSession } from "onnxruntime-common";
 import { DEFAULT_RECOGNITION_OPTIONS } from "../../constants.js";
 import type {
   BatchRecognizeDocumentOptions,
@@ -20,6 +21,9 @@ import type { BatchItemResult } from "../batch.js";
 import { collectBatch, streamBatch } from "../batch.js";
 import { toCanvas } from "../image-source.js";
 import type { CoreCanvas } from "../platform.js";
+import { PAGE_ORIENTATION_MODEL_URL } from "../../model-catalogue.js";
+import { PageOrientationService } from "../orientation/orientation.service.js";
+import type { QuarterTurn } from "../orientation/rotate.js";
 import type { SessionFactory } from "../session-factory.js";
 import { configuredProviders } from "../session-factory.js";
 import type { TextDoubts } from "./correct-text.js";
@@ -52,12 +56,27 @@ type TextReaders = { detector: BaseDetectionService; recognitor: BaseRecognition
  * Adds the document pipeline to the OCR service. Each platform's
  * `PaddleOcrService` extends this class.
  */
+/** A page's orientation, from {@link BaseDocumentOcrService.orient}. */
+export type PageOrientationResult = {
+  /** Degrees counter-clockwise to turn the page upright, as `DocumentResult.rotation`. */
+  rotation: QuarterTurn;
+  /** The classifier's score for that turn (0-1). */
+  confidence: number;
+};
+
 export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
   private document: LoadedDocument | null = null;
+  /** The page orientation classifier loaded for orient() alone, with its session. */
+  private pageOrientation: { service: PageOrientationService; session: InferenceSession } | null =
+    null;
 
   /** As for plain OCR, plus the document stages when `document.enabled` is set. */
   public override isInitialized(): boolean {
-    return super.isInitialized() && (!this.options.document?.enabled || this.document !== null);
+    return (
+      super.isInitialized() &&
+      (!this.options.document?.enabled || this.document !== null) &&
+      (!this.needsOwnClassifier() || this.pageOrientation !== null)
+    );
   }
 
   /** Release all inference sessions and services, the document stages included. */
@@ -65,6 +84,58 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
     await super.destroy();
     await this.document?.release();
     this.document = null;
+    await this.pageOrientation?.session.release();
+    this.pageOrientation = null;
+  }
+
+  /**
+   * Whether orient() needs a classifier of its own: `pageOrientation.enabled`
+   * is set, and no document pipeline with its orientation stage loads one.
+   */
+  private needsOwnClassifier(): boolean {
+    const { pageOrientation, document } = this.options;
+    if (!pageOrientation?.enabled) return false;
+    return !(document?.enabled && document.orientation !== false);
+  }
+
+  /**
+   * Load the page orientation classifier when `pageOrientation.enabled` is
+   * set and the document pipeline does not already load it; a no-op otherwise.
+   * Called by each platform's `initialize()`, as {@link initializeDocument} is.
+   */
+  protected async initializePageOrientation(
+    loadResource: ResourceLoader,
+    createSession: SessionFactory
+  ): Promise<void> {
+    if (!this.needsOwnClassifier() || this.pageOrientation) return;
+    const bytes = await loadResource(this.options.model?.orientation, PAGE_ORIENTATION_MODEL_URL);
+    const session = await createSession(new Uint8Array(bytes), "orientation");
+    this.pageOrientation = { service: new PageOrientationService(this.platform, session), session };
+    this.log("Page orientation model loaded");
+  }
+
+  /**
+   * Which quarter turn makes the page upright, from the page orientation
+   * classifier (PP-LCNet doc_ori), without layout or recognition.
+   *
+   * This is the classifier's answer alone. The document pipeline turns a
+   * page only when the confidence is 0.6 or more, and it keeps a half turn
+   * only when the page reads better turned.
+   *
+   * Needs `pageOrientation: { enabled: true }`, or the document pipeline with
+   * its orientation stage on.
+   *
+   * @param image - The source image as an `ArrayBuffer`, platform canvas, or URL/path string.
+   */
+  public async orient(image: ArrayBuffer | CoreCanvas | string): Promise<PageOrientationResult> {
+    const classifier = this.pageOrientation?.service ?? this.document?.orientation;
+    if (!classifier) {
+      throw new Error(
+        "Page orientation is not available on this service. Construct it with `pageOrientation: { enabled: true }` and call initialize()."
+      );
+    }
+    const { turn, score } = await classifier.classify(await toCanvas(this.platform, image));
+    return { rotation: turn, confidence: score };
   }
 
   /**
