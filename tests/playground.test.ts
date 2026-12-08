@@ -60,8 +60,11 @@ describe("playground deployment", () => {
     expect(html).toContain('id="cfg-document"');
     expect(html).toContain('accept="image/*,application/pdf,.pdf"');
     expect(html).toContain("mod.PaddleOcrService.prototype.recognizeDocument");
-    expect(html).toContain("options.document = { enabled: true }");
-    expect(html).toContain("Object.assign(files, documentModelFiles())");
+    // The document models load in the background, into the same browser cache,
+    // while the text service stays usable.
+    expect(html).toContain("entries.map(([, url]) => loadModel(url, onBytes))");
+    expect(html).toContain('id="doc-status"');
+    expect(html).toContain("const textChanged = textKey !== appliedTextKey || !serviceReady;");
     expect(html).toContain("pdf.recognizePdfStream(recognizer, bytes");
     expect(html).toContain(
       "https://cdn.jsdelivr.net/npm/@embedpdf/pdfium@2.15.1/dist/index.browser.js"
