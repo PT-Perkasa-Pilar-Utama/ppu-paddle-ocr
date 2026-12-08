@@ -64,6 +64,12 @@ describe("landscape pages", () => {
     await expect(service.run(platform.createCanvas(300, 200))).rejects.toThrow("the model ran");
   });
 
+  test("a bad limit stops the service before any model is loaded", () => {
+    expect(
+      () => new PaddleOcrService({ unwarping: { enabled: true, flatLimitDegrees: -1 } })
+    ).toThrow("unwarping.flatLimitDegrees must be a number of 0 or more, got -1.");
+  });
+
   test("a limit that is not a number of 0 or more is an error", () => {
     for (const flatLimitDegrees of [-1, Number.NaN]) {
       expect(() => new UnwarpingService(platform, session, {}, { flatLimitDegrees })).toThrow(

@@ -16,6 +16,7 @@ import {
   sampleGrid,
 } from "./grid.js";
 import { rgbaToUnwarpTensor, UNWARP_INPUT_HEIGHT, UNWARP_INPUT_WIDTH } from "./image-tensor.js";
+import { checkUnwarpingOptions } from "./options.js";
 import { paperColour, remapImage } from "./remap.js";
 
 /**
@@ -170,12 +171,8 @@ export class UnwarpingService {
     this.platform = platform;
     this.session = session;
     this.debugging = { ...DEFAULT_DEBUGGING_OPTIONS, ...debugging };
+    checkUnwarpingOptions(options);
     const { flatLimitDegrees = FLAT_DISTORTION_LIMIT, skipLandscape = false } = options;
-    if (!Number.isFinite(flatLimitDegrees) || flatLimitDegrees < 0) {
-      throw new Error(
-        `unwarping.flatLimitDegrees must be a number of 0 or more, got ${flatLimitDegrees}.`
-      );
-    }
     this.flatLimit = flatLimitDegrees;
     this.skipLandscape = skipLandscape;
   }
