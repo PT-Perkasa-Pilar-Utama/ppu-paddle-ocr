@@ -132,7 +132,7 @@ describe("a recognizer wrapper", () => {
     for (const pages of chunks) {
       for await (const page of recognizePdfStream(wrapper, pdf, { pages })) parts.push(page);
     }
-    expect(finishPages(parts, false)).toEqual(await recognizePdf(wrapper, pdf));
+    expect(finishPages(parts)).toEqual(await recognizePdf(wrapper, pdf));
   });
 
   test("rejects a page that is not in the PDF", async () => {
