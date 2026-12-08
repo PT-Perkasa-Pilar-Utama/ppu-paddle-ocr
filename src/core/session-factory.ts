@@ -3,12 +3,42 @@
 
 import type { InferenceSession } from "onnxruntime-common";
 
-import type { SessionOptions } from "../interface.js";
+import type { ModelRole, PaddleOptions, SessionOptions } from "../interface.js";
 
 /** Minimal shape of an ORT namespace capable of creating sessions. */
 export type OrtLike = {
   InferenceSession: typeof InferenceSession;
 };
+
+/** Opens the session of one model. */
+export type SessionFactory = (modelData: Uint8Array, role: ModelRole) => Promise<InferenceSession>;
+
+/** The service options that choose how sessions are opened. */
+export type SessionSettings = Pick<PaddleOptions, "session" | "sessions">;
+
+/** The session options of one model: `session`, with `sessions[role]` over it. */
+export function sessionOptionsFor(settings: SessionSettings, role: ModelRole): SessionOptions {
+  return { ...settings.session, ...settings.sessions?.[role] };
+}
+
+/**
+ * The settings after `role`'s session fell back to `providers`, so later
+ * sessions skip the provider that failed. The list changes where it was set:
+ * in `sessions[role]` when that has its own, else in `session`, which every
+ * model without its own list shares.
+ */
+export function afterFallback(
+  settings: SessionSettings,
+  role: ModelRole,
+  providers: SessionOptions["executionProviders"]
+): SessionSettings {
+  const own = settings.sessions?.[role];
+  if (own?.executionProviders) {
+    const sessions = { ...settings.sessions, [role]: { ...own, executionProviders: providers } };
+    return { ...settings, sessions };
+  }
+  return { ...settings, session: { ...settings.session, executionProviders: providers } };
+}
 
 /** Providers that are always guaranteed to work as a last-resort fallback. */
 const ALWAYS_AVAILABLE_FALLBACKS = new Set(["cpu", "wasm"]);

@@ -7,6 +7,7 @@ import type {
   BatchRecognizeOptions,
   Box,
   DetectOptions,
+  ModelRole,
   PaddleOptions,
   RecognizeOptions,
 } from "../interface.js";
@@ -22,6 +23,8 @@ import { flattenResults, groupResultsByLine } from "./recognition/line-grouping.
 import { bypassesCache, cacheIdentity, globalImageCache, ImageCache } from "./image-cache.js";
 import { readImageBytes, toCanvas } from "./image-source.js";
 import type { CoreCanvas, PlatformProvider } from "./platform.js";
+import type { OrtLike, SessionFactory } from "./session-factory.js";
+import { afterFallback, createSessionWithFallback, sessionOptionsFor } from "./session-factory.js";
 import type { UnwarpResult } from "./unwarping/unwarping.service.js";
 import { UnwarpingService } from "./unwarping/unwarping.service.js";
 
@@ -130,6 +133,30 @@ export abstract class BasePaddleOcrService {
   protected abstract initSessions(): Promise<void>;
 
   /**
+   * Open the session of one model with `session` and its `sessions` entry.
+   * When the providers fail, it opens on a safe one, and later sessions that
+   * share the failed list skip it.
+   */
+  protected openSession(
+    ort: OrtLike,
+    modelData: Uint8Array,
+    role: ModelRole,
+    log: (message: string) => void
+  ): Promise<InferenceSession> {
+    return createSessionWithFallback(
+      ort,
+      modelData,
+      sessionOptionsFor(this.options, role),
+      log,
+      (next) => {
+        const { session, sessions } = afterFallback(this.options, role, next.executionProviders);
+        this.options.session = session;
+        this.options.sessions = sessions;
+      }
+    );
+  }
+
+  /**
    * Returns whether every inference session the options ask for is ready:
    * detection and recognition, plus unwarping when it is enabled.
    */
@@ -163,12 +190,12 @@ export abstract class BasePaddleOcrService {
    */
   protected async initializeUnwarping(
     loadResource: ResourceLoader,
-    createSession: (modelData: Uint8Array) => Promise<InferenceSession>
+    createSession: SessionFactory
   ): Promise<void> {
     if (!this.options.unwarping?.enabled) return;
 
     const modelBuffer = await loadResource(this.options.model?.unwarping, UNWARPING_MODEL_URL);
-    this.unwarpingSession = await createSession(new Uint8Array(modelBuffer));
+    this.unwarpingSession = await createSession(new Uint8Array(modelBuffer), "unwarping");
     this.unwarper = new UnwarpingService(
       this.platform,
       this.unwarpingSession,

@@ -7,8 +7,7 @@ import type { CanvasLike } from "ppu-ocv/web";
 import type { FlattenedPaddleOcrResult, PaddleOcrResult } from "../core/base-paddle-ocr.service.js";
 import { BaseDocumentOcrService } from "../core/document/base-document-ocr.service.js";
 import type { CoreCanvas } from "../core/platform.js";
-import { createSessionWithFallback } from "../core/session-factory.js";
-import type { PaddleOptions, RecognizeOptions } from "../interface.js";
+import type { ModelRole, PaddleOptions, RecognizeOptions } from "../interface.js";
 import { DEFAULT_MODEL_URLS } from "../model-catalogue.js";
 import { fetchArrayBufferWithRetry, parseDictionary } from "../utils.js";
 import { DetectionService } from "./detection.service.web.js";
@@ -90,17 +89,16 @@ export class PaddleOcrService extends BaseDocumentOcrService {
     this.log(`Resolved executionProviders: ${JSON.stringify(providers)}`);
   }
 
-  /** Create an ORT session, silently falling back to WASM if the preferred providers fail. */
-  private async _createSession(modelData: Uint8Array): Promise<ort.InferenceSession> {
-    // SAFETY: createSessionWithFallback is written against the ORT namespace
-    // shape (onnxruntime-web ships its own copy of these types); this
-    // narrows to the one member it uses.
-    return createSessionWithFallback(
+  /** Open one model's session, silently falling back to WASM if the preferred providers fail. */
+  private _createSession(modelData: Uint8Array, role: ModelRole): Promise<ort.InferenceSession> {
+    // SAFETY: openSession is written against the ORT namespace shape
+    // (onnxruntime-web ships its own copy of these types); this narrows to the one
+    // member it uses.
+    return this.openSession(
       ort as unknown as { InferenceSession: typeof ort.InferenceSession },
       modelData,
-      this.options.session,
-      (msg) => console.warn(`[PaddleOcrService] ${msg}`),
-      (next) => (this.options.session = next)
+      role,
+      (msg) => console.warn(`[PaddleOcrService] ${msg}`)
     );
   }
 
@@ -125,15 +123,15 @@ export class PaddleOcrService extends BaseDocumentOcrService {
       ]);
 
       const [detectionSession, recognitionSession] = await Promise.all([
-        this._createSession(new Uint8Array(detModelBuffer)),
-        this._createSession(new Uint8Array(recModelBuffer)),
+        this._createSession(new Uint8Array(detModelBuffer), "detection"),
+        this._createSession(new Uint8Array(recModelBuffer), "recognition"),
         this.initializeUnwarping(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
-          (modelData) => this._createSession(modelData)
+          (modelData, role) => this._createSession(modelData, role)
         ),
         this.initializeDocument(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
-          (modelData) => this._createSession(modelData)
+          (modelData, role) => this._createSession(modelData, role)
         ),
       ]);
 
@@ -192,7 +190,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
     const modelBuffer = await this._loadResource(model, DEFAULT_MODEL_URLS.detection);
 
     await this.detectionSession?.release();
-    this.detectionSession = await this._createSession(new Uint8Array(modelBuffer));
+    this.detectionSession = await this._createSession(new Uint8Array(modelBuffer), "detection");
     // Rebuild the detector against the new session; the old one is now released.
     this.detector = new DetectionService(
       // SAFETY: assigned by initialize() from createSession; same declaration
@@ -214,7 +212,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
     const modelBuffer = await this._loadResource(model, DEFAULT_MODEL_URLS.recognition);
 
     await this.recognitionSession?.release();
-    this.recognitionSession = await this._createSession(new Uint8Array(modelBuffer));
+    this.recognitionSession = await this._createSession(new Uint8Array(modelBuffer), "recognition");
     // Rebuild the recognitor against the new session; the old one is now released.
     this.recognitor = new RecognitionService(
       // SAFETY: as with the detection session above.

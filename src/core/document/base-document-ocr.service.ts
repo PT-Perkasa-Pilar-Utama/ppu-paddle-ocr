@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
-import type { InferenceSession } from "onnxruntime-common";
 import { DEFAULT_RECOGNITION_OPTIONS } from "../../constants.js";
 import type { BatchRecognizeDocumentOptions, RecognizeDocumentOptions } from "../../interface.js";
 import type { BatchRecognizeInput, ResourceLoader } from "../base-paddle-ocr.service.js";
@@ -17,6 +16,7 @@ import type { BatchItemResult } from "../batch.js";
 import { collectBatch, streamBatch } from "../batch.js";
 import { toCanvas } from "../image-source.js";
 import type { CoreCanvas } from "../platform.js";
+import type { SessionFactory } from "../session-factory.js";
 import type { TextDoubts } from "./correct-text.js";
 import { correctKnownText } from "./correct-text.js";
 import { holdsCentre } from "./geometry.js";
@@ -70,7 +70,7 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
    */
   protected async initializeDocument(
     loadResource: ResourceLoader,
-    createSession: (modelData: Uint8Array) => Promise<InferenceSession>
+    createSession: SessionFactory
   ): Promise<void> {
     if (!this.options.document?.enabled) return;
     // A second initialize() replaces the stages, so the first set is released.

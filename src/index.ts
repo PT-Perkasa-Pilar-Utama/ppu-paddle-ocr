@@ -91,12 +91,14 @@ export type {
   DocumentScript,
   DocumentStageOptions,
   ModelPathOptions,
+  ModelRole,
   PaddleOptions,
   ProcessingEngine,
   ProcessingOptions,
   RecognitionOptions,
   RecognizeDocumentOptions,
   RecognitionStrategy,
+  SessionOptions,
   UnwarpingOptions,
 } from "./interface.js";
 

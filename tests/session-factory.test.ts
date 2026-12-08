@@ -1,6 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { InferenceSession } from "onnxruntime-common";
-import { createSessionWithFallback } from "../src/core/session-factory.js";
+import * as ort from "onnxruntime-node";
+import {
+  afterFallback,
+  createSessionWithFallback,
+  sessionOptionsFor,
+} from "../src/core/session-factory.js";
 import type { PaddleOptions, SessionOptions } from "../src/interface.js";
 import { PaddleOcrService } from "../src/processor/paddle-ocr.service.js";
 
@@ -191,6 +196,13 @@ class ProbeService extends PaddleOcrService {
   public get merged(): PaddleOptions {
     return this.options;
   }
+
+  public open(
+    ort: OrtLike,
+    role: Parameters<typeof sessionOptionsFor>[1]
+  ): Promise<InferenceSession> {
+    return this.openSession(ort, new Uint8Array([1]), role, () => {});
+  }
 }
 
 describe("onSessionFallback wiring", () => {
@@ -203,4 +215,81 @@ describe("onSessionFallback wiring", () => {
     expect(session?.onSessionFallback).toBe(onSessionFallback);
     expect(session?.graphOptimizationLevel).toBe("all");
   });
+});
+
+describe("per-model session options", () => {
+  const settings = {
+    session: { executionProviders: ["cpu"], graphOptimizationLevel: "all" as const },
+    sessions: { layout: { executionProviders: ["cuda"] } },
+  };
+
+  test("a model's own options replace the shared ones, the provider list as a whole", () => {
+    expect(sessionOptionsFor(settings, "layout")).toEqual({
+      executionProviders: ["cuda"],
+      graphOptimizationLevel: "all",
+    });
+    expect(sessionOptionsFor(settings, "detection")).toEqual(settings.session);
+  });
+
+  test("a fallback changes the list where it was set", () => {
+    const layoutFell = afterFallback(settings, "layout", ["cpu"]);
+    expect(layoutFell.sessions?.layout?.executionProviders).toEqual(["cpu"]);
+    expect(layoutFell.session).toEqual(settings.session);
+
+    const shared = {
+      session: { executionProviders: ["cuda", "cpu"] },
+      sessions: settings.sessions,
+    };
+    const sharedFell = afterFallback(shared, "detection", ["cpu"]);
+    expect(sharedFell.session?.executionProviders).toEqual(["cpu"]);
+    expect(sharedFell.sessions).toEqual(settings.sessions);
+  });
+
+  test("after a model falls back, the next session of that model skips the failed provider", async () => {
+    const tried: unknown[] = [];
+    const fake = makeFakeOrt(async (_d, opts) => {
+      tried.push(opts.executionProviders);
+      if (opts.executionProviders?.includes("cuda")) throw new Error("no CUDA");
+      return { id: "cpu" };
+    });
+    const service = new ProbeService(settings);
+    await service.open(fake, "layout");
+    await service.open(fake, "layout");
+    await service.open(fake, "detection");
+    expect(tried).toEqual([["cuda"], ["cpu"], ["cpu"], ["cpu"]]);
+    expect(service.merged.session?.executionProviders).toEqual(["cpu"]);
+  });
+
+  test("the options of one model reach only that model's session", async () => {
+    const create = ort.InferenceSession.create;
+    const opened: { inputs: readonly string[]; logId: string | undefined }[] = [];
+    const spy = spyOn(ort.InferenceSession, "create").mockImplementation((async (
+      data: Uint8Array,
+      options: SessionOpts
+    ) => {
+      const session = await create(data, options);
+      opened.push({ inputs: session.inputNames, logId: options.logId });
+      return session;
+    }) as typeof create);
+    const service = new PaddleOcrService({
+      sessions: { layout: { logId: "layout-only" } },
+      document: {
+        enabled: true,
+        orientation: false,
+        textlineOrientation: false,
+        tables: false,
+        formulas: false,
+      },
+    });
+    try {
+      await service.initialize();
+    } finally {
+      spy.mockRestore();
+      await service.destroy();
+    }
+    // Detection, recognition and layout; only layout takes an image scale.
+    expect(opened).toHaveLength(3);
+    const marked = opened.filter((session) => session.logId === "layout-only");
+    expect(marked.map((session) => session.inputs.includes("scale_factor"))).toEqual([true]);
+  }, 120_000);
 });
