@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Session options per model:** `sessions: { layout: { executionProviders: ["cuda"] } }`
+  sets ONNX Runtime options for one model over `session`. The keys are those
+  of `model`. On an RTX 3050 laptop GPU, layout ran 9 times faster on CUDA and
+  SLANet_plus 5 times slower, so one setting for every model was a loss. When
+  one model's providers fail, the fallback now changes only the list that
+  model used.
 - **PDF page range:** `recognizePdf` and `recognizePdfStream` take
   `pages: [5, 6, 7]`, page numbers from 1. Only those pages are rendered and
   read, in the order given, so several processes can share one PDF.

@@ -570,6 +570,19 @@ export type PaddleOptions = {
   session?: SessionOptions;
 
   /**
+   * Session options for one model, over `session`. A key set here replaces the
+   * one in `session`, so `executionProviders` replaces the whole list.
+   *
+   * @example
+   * ```ts
+   * // Fixed-shape models on the GPU, models fed lines of many widths on the CPU.
+   * { session: { executionProviders: ["cpu"] },
+   *   sessions: { layout: { executionProviders: ["cuda"] } } }
+   * ```
+   */
+  sessions?: Partial<Record<ModelRole, SessionOptions>>;
+
+  /**
    * Controls the image processing backend.
    */
   processing?: ProcessingOptions;
@@ -584,6 +597,24 @@ export type PaddleOptions = {
    */
   document?: DocumentOptions;
 };
+
+/**
+ * A model the service opens, by its key in {@link ModelPathOptions}.
+ * `"recognition"` also covers the recognizers of `document.scripts`, and
+ * `"formulaDecoder"` both formula decoder files.
+ */
+export type ModelRole =
+  | "detection"
+  | "recognition"
+  | "unwarping"
+  | "layout"
+  | "orientation"
+  | "textlineOrientation"
+  | "table"
+  | "accurateTable"
+  | "tableCells"
+  | "formulaEncoder"
+  | "formulaDecoder";
 
 /**
  * ONNX Runtime session configuration options.
@@ -606,8 +637,7 @@ export type SessionOptions = InferenceSession.SessionOptions & {
    *
    * Use it to detect that hardware acceleration was silently dropped, for
    * example to fail over to a different runtime profile. Receives the original
-   * error. May fire once per model session (detection and recognition).
-   * Never forwarded to ONNX Runtime.
+   * error. May fire once per model session. Never forwarded to ONNX Runtime.
    */
   onSessionFallback?: (error: unknown) => void;
 };

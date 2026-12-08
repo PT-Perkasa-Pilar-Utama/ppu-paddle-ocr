@@ -1057,8 +1057,11 @@ export type PaddleOptions = {
   recognition?: RecognitionOptions;
   debugging?: DebuggingOptions;
   session?: SessionOptions;
+  /** Session options for one model, by its key in `model`, over `session`. */
+  sessions?: Partial<Record<ModelRole, SessionOptions>>;
   processing?: ProcessingOptions;
   unwarping?: UnwarpingOptions;
+  document?: DocumentOptions;
 };
 ```
 
@@ -1200,8 +1203,20 @@ if (degraded) {
 }
 ```
 
-It can fire twice per `initialize()`, once for the detection session and once
-for the recognition session.
+It can fire once for each model's session.
+
+`sessions` sets options for one model over `session`, by its key in `model`.
+The script recognizers count as `recognition`:
+
+```ts
+const service = new PaddleOcrService({
+  session: { executionProviders: ["cpu"] },
+  sessions: {
+    layout: { executionProviders: ["cuda"] },
+    unwarping: { executionProviders: ["cuda"] },
+  },
+});
+```
 
 ### Model host mirror
 

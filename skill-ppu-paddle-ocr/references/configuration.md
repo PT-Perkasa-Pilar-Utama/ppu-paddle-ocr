@@ -11,6 +11,7 @@ type PaddleOptions = {
   recognition?: RecognitionOptions;
   debugging?: DebuggingOptions;
   session?: SessionOptions;
+  sessions?: Partial<Record<ModelRole, SessionOptions>>; // one model's options over `session`
   processing?: ProcessingOptions;
   unwarping?: UnwarpingOptions;
   document?: DocumentOptions;
@@ -134,6 +135,18 @@ This is `InferenceSession.SessionOptions` from `onnxruntime-common`, plus a coup
   ```ts
   new PaddleOcrService({
     session: { executionProviders: ["coreml", "cpu"] },
+  });
+  ```
+
+- **GPU for fixed-shape models only** (`sessions` keys are the `model` keys; script recognizers count as `recognition`). On CUDA, layout and UVDoc got faster, while models fed lines of many widths got slower:
+
+  ```ts
+  new PaddleOcrService({
+    session: { executionProviders: ["cpu"] },
+    sessions: {
+      layout: { executionProviders: ["cuda"] },
+      unwarping: { executionProviders: ["cuda"] },
+    },
   });
   ```
 

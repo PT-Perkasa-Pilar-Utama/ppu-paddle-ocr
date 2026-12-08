@@ -2,7 +2,7 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import type { InferenceSession } from "onnxruntime-common";
-import type { PaddleOptions } from "../../interface.js";
+import type { ModelRole, PaddleOptions } from "../../interface.js";
 import {
   ACCURATE_TABLE_MODEL,
   FORMULA_MODEL,
@@ -23,6 +23,7 @@ import {
   TextlineOrientationService,
 } from "../orientation/orientation.service.js";
 import type { PlatformProvider } from "../platform.js";
+import type { SessionFactory } from "../session-factory.js";
 import { AccurateTableService } from "../table/accurate-table.service.js";
 import { TableCellDetector } from "../table/cell-detector.js";
 import type { TableReader } from "../table/table.service.js";
@@ -63,7 +64,7 @@ export async function loadDocument(
   platform: PlatformProvider,
   options: PaddleOptions,
   loadFile: LoadFile,
-  createSession: (modelData: Uint8Array) => Promise<InferenceSession>
+  createSession: SessionFactory
 ): Promise<LoadedDocument> {
   const { document = {}, model = {} } = options;
   const sessions: InferenceSession[] = [];
@@ -71,39 +72,47 @@ export async function loadDocument(
     for (const session of sessions.splice(0)) await session.release();
   };
   const open = async (
+    role: ModelRole,
     source: string | ArrayBuffer | undefined,
     defaultUrl: string
   ): Promise<InferenceSession> => {
-    const session = await createSession(new Uint8Array(await loadFile(source, defaultUrl)));
+    const session = await createSession(new Uint8Array(await loadFile(source, defaultUrl)), role);
     sessions.push(session);
     return session;
   };
 
   try {
-    const layout = new LayoutService(platform, await open(model.layout, LAYOUT_MODEL_URL));
+    const layout = new LayoutService(
+      platform,
+      await open("layout", model.layout, LAYOUT_MODEL_URL)
+    );
     const orientation =
       document.orientation === false
         ? null
         : new PageOrientationService(
             platform,
-            await open(model.orientation, PAGE_ORIENTATION_MODEL_URL)
+            await open("orientation", model.orientation, PAGE_ORIENTATION_MODEL_URL)
           );
     const textlineOrientation =
       document.textlineOrientation === false
         ? null
         : new TextlineOrientationService(
             platform,
-            await open(model.textlineOrientation, TEXTLINE_ORIENTATION_MODEL_URL)
+            await open(
+              "textlineOrientation",
+              model.textlineOrientation,
+              TEXTLINE_ORIENTATION_MODEL_URL
+            )
           );
     let tables: TableReader | null = null;
     if (document.tables !== false) {
-      const table = await open(model.table, TABLE_MODEL_URL);
+      const table = await open("table", model.table, TABLE_MODEL_URL);
       tables = new TableService(platform, table, SLANET_SIZE);
     }
     if (tables && document.tables === "accurate") {
       const { structure, cells } = ACCURATE_TABLE_MODEL;
-      const slanext = await open(model.accurateTable, structure);
-      const detector = await open(model.tableCells, cells);
+      const slanext = await open("accurateTable", model.accurateTable, structure);
+      const detector = await open("tableCells", model.tableCells, cells);
       tables = new AccurateTableService(
         new TableService(platform, slanext, SLANEXT_SIZE),
         new TableCellDetector(platform, detector),
@@ -115,8 +124,8 @@ export async function loadDocument(
         ? null
         : new FormulaService(
             platform,
-            await open(model.formulaEncoder, FORMULA_MODEL.encoder),
-            await open(model.formulaDecoder, FORMULA_MODEL.decoder),
+            await open("formulaEncoder", model.formulaEncoder, FORMULA_MODEL.encoder),
+            await open("formulaDecoder", model.formulaDecoder, FORMULA_MODEL.decoder),
             parseFormulaTokenizer(await loadFile(model.formulaTokenizer, FORMULA_MODEL.tokenizer))
           );
 
@@ -126,8 +135,8 @@ export async function loadDocument(
         const { encoder, step, characters } = HEBREW_MODEL;
         const reader = new NrtrRecognitionService(
           platform,
-          await open(undefined, encoder),
-          await open(undefined, step),
+          await open("recognition", undefined, encoder),
+          await open("recognition", undefined, step),
           parseCharacters(await loadFile(undefined, characters))
         );
         // Its output is already in reading order.
@@ -142,7 +151,7 @@ export async function loadDocument(
       // Arabic model drop "44" from "4471", though it read the crop alone.
       const recognizer = new BaseRecognitionService(
         platform,
-        await open(undefined, recognition),
+        await open("recognition", undefined, recognition),
         { ...options.recognition, recBatchSize: 1 },
         options.debugging,
         options.processing?.engine

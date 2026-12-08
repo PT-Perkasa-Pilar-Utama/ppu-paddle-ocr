@@ -10,8 +10,7 @@ import { ImageProcessor } from "ppu-ocv";
 import type { FlattenedPaddleOcrResult, PaddleOcrResult } from "../core/base-paddle-ocr.service.js";
 import { BaseDocumentOcrService } from "../core/document/base-document-ocr.service.js";
 import type { CoreCanvas } from "../core/platform.js";
-import { createSessionWithFallback } from "../core/session-factory.js";
-import type { PaddleOptions, RecognizeOptions } from "../interface.js";
+import type { ModelRole, PaddleOptions, RecognizeOptions } from "../interface.js";
 import {
   DEFAULT_MODEL_URLS,
   ACCURATE_TABLE_MODEL,
@@ -71,15 +70,9 @@ export class PaddleOcrService extends BaseDocumentOcrService {
     return this._fetchAndCache(defaultUrl);
   }
 
-  /** Create an ORT session, falling back to CPU if the requested providers fail. */
-  private async _createSession(modelData: Uint8Array): Promise<ort.InferenceSession> {
-    return createSessionWithFallback(
-      ort,
-      modelData,
-      this.options.session,
-      (msg) => this.log(msg),
-      (next) => (this.options.session = next)
-    );
+  /** Open one model's session, falling back to CPU if the requested providers fail. */
+  private _createSession(modelData: Uint8Array, role: ModelRole): Promise<ort.InferenceSession> {
+    return this.openSession(ort, modelData, role, (msg) => this.log(msg));
   }
 
   /**
@@ -117,16 +110,16 @@ export class PaddleOcrService extends BaseDocumentOcrService {
       ]);
 
       const [detectionSession, recognitionSession] = await Promise.all([
-        this._createSession(new Uint8Array(detModelBuffer)),
-        this._createSession(new Uint8Array(recModelBuffer)),
+        this._createSession(new Uint8Array(detModelBuffer), "detection"),
+        this._createSession(new Uint8Array(recModelBuffer), "recognition"),
         engine === "opencv" ? ImageProcessor.initRuntime() : Promise.resolve(),
         this.initializeUnwarping(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
-          (modelData) => this._createSession(modelData)
+          (modelData, role) => this._createSession(modelData, role)
         ),
         this.initializeDocument(
           (source, defaultUrl) => this._loadResource(source, defaultUrl),
-          (modelData) => this._createSession(modelData)
+          (modelData, role) => this._createSession(modelData, role)
         ),
       ]);
 
@@ -183,7 +176,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
     const modelBuffer = await this._loadResource(model, DEFAULT_MODEL_URLS.detection);
 
     await this.detectionSession?.release();
-    this.detectionSession = await this._createSession(new Uint8Array(modelBuffer));
+    this.detectionSession = await this._createSession(new Uint8Array(modelBuffer), "detection");
     this.detector = new DetectionService(
       this.detectionSession,
       this.options.detection,
@@ -203,7 +196,7 @@ export class PaddleOcrService extends BaseDocumentOcrService {
     const modelBuffer = await this._loadResource(model, DEFAULT_MODEL_URLS.recognition);
 
     await this.recognitionSession?.release();
-    this.recognitionSession = await this._createSession(new Uint8Array(modelBuffer));
+    this.recognitionSession = await this._createSession(new Uint8Array(modelBuffer), "recognition");
     this.recognitor = new RecognitionService(
       this.recognitionSession,
       this.options.recognition,
