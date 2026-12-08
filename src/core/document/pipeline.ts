@@ -116,11 +116,15 @@ function isKnown(box: Box, known: readonly RecognitionResult[]): boolean {
   return known.some((item) => holdsCentre(box, item.box) || holdsCentre(item.box, box));
 }
 
-/** Lines from a caller must have a box of finite numbers. */
+/** Lines from a caller need a box of finite numbers, and a confidence with their text. */
 function checkLines(lines: readonly DocumentTextLine[]): void {
-  for (const { box } of lines) {
+  for (const line of lines) {
+    const { box } = line;
     if (![box.x, box.y, box.width, box.height].every(Number.isFinite)) {
       throw new Error(`textLines returned a line whose box is not finite: ${JSON.stringify(box)}.`);
+    }
+    if (line.text !== undefined && !Number.isFinite(line.confidence)) {
+      throw new Error(`textLines returned the line "${line.text}" without a confidence.`);
     }
   }
 }
@@ -145,6 +149,8 @@ export class DocumentPipeline {
     const tables = pickStage(this.stages.tables, "tables", options);
     const formulas = pickStage(this.stages.formulas, "formulas", options);
     const page = await this.makeUpright(image, source, options);
+    // An unchanged page keeps the input's canvas, and so its coordinates.
+    const sameFrame = page.canvas === image;
     const regions = await this.stages.layout.run(page.canvas);
 
     const formulaReadings = new Map<LayoutRegion, RecognitionResult>();
@@ -152,7 +158,7 @@ export class DocumentPipeline {
     if (formulas) {
       for (const region of regions) {
         if (region.label !== "display_formula" && region.label !== "inline_formula") continue;
-        if (options.readFormula?.({ region, regions }) === false) continue;
+        if (options.readFormula?.({ region, regions, sameFrame }) === false) continue;
         const { latex, confidence } = await formulas.run(page.canvas, region.box);
         // An empty or a wrong reading stays with the text stage, so nothing is lost.
         if (latex === "" || contradictsKnownText(latex, knownTextIn(source, region.box))) continue;
@@ -166,7 +172,7 @@ export class DocumentPipeline {
     const text = await this.readText(
       {
         canvas: page.canvas,
-        sameFrame: page.canvas === image,
+        sameFrame,
         regions,
         formulasRead: formulaBoxes,
       },

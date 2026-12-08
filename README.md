@@ -1271,7 +1271,7 @@ await service.recognizeDocument(image, {
     { box, text, confidence },
   ],
   // false reads the formula region as text.
-  readFormula: ({ region, regions }) => true,
+  readFormula: ({ region, regions, sameFrame }) => true,
 });
 ```
 

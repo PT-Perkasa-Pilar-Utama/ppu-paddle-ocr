@@ -8,7 +8,8 @@ import type { CoreCanvas } from "../platform.js";
 
 /**
  * A text line from {@link DocumentHooks.textLines}: a box for the recognizer
- * to read, or a box with text that was already read. Text is in reading order.
+ * to read, or a box with text that was already read, which needs a confidence.
+ * Text is in reading order.
  */
 export type DocumentTextLine = { box: Box; text?: undefined } | RecognitionResult;
 
@@ -35,6 +36,8 @@ export type FormulaContext = {
   region: LayoutRegion;
   /** Every layout region of the page, in reading order. */
   regions: readonly LayoutRegion[];
+  /** As in {@link TextLinesContext}: the region's box has the input's coordinates. */
+  sameFrame: boolean;
 };
 
 /** Per-call hooks into the document pipeline, for a second engine to take part. */
