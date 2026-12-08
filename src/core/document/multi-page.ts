@@ -15,7 +15,7 @@ type DocumentPart = DocumentResult & { width: number; height: number };
  */
 export function finishPages<T extends DocumentPart>(
   pages: readonly T[],
-  includeFurniture: boolean | undefined
+  includeFurniture = false
 ): T[] {
   // Positions at the page edge mean nothing on a page that was turned.
   const upright = pages.filter((page) => page.rotation === 0 && page.skew === 0);
