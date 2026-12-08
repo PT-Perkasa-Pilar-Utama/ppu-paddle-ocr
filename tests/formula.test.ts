@@ -162,9 +162,16 @@ test("a first decoder step without a cache is an error", async () => {
   const encoder = session("hidden", () => ({
     hidden: new Tensor("float32", new Float32Array(1), [1, 1, 1]),
   }));
-  const logits = () => ({
-    logits: new Tensor("float32", Float32Array.of(0, 0, 0, 0, 0, 9), [1, 1, 6]),
-  });
+  let released = 0;
+  const logits = () => {
+    const tensor = new Tensor("float32", Float32Array.of(0, 0, 0, 0, 0, 9), [1, 1, 6]);
+    const dispose = tensor.dispose.bind(tensor);
+    tensor.dispose = () => {
+      released++;
+      dispose();
+    };
+    return { logits: tensor };
+  };
   const tokenizer = { boundary: 2, decode: (): string => "x" };
   const decoder = {
     kind: "cached",
@@ -175,4 +182,53 @@ test("a first decoder step without a cache is an error", async () => {
   await expect(
     service.run(platform.createCanvas(40, 20), { x: 0, y: 0, width: 40, height: 20 })
   ).rejects.toThrow("no key and value cache");
+  // The logits are released although no token was read from them.
+  expect(released).toBeGreaterThan(0);
+});
+
+test("a decoder without its cache step releases the cache it returns on every step", async () => {
+  const { Tensor } = platform.ort;
+  let steps = 0;
+  let released = 0;
+  // SAFETY: FormulaService reads only these three members of a session.
+  const session = (output: string, run: () => InferenceSession.OnnxValueMapType) =>
+    ({
+      inputNames: ["x"],
+      outputNames: [output],
+      run: async () => run(),
+    }) as unknown as InferenceSession;
+  const encoder = session("hidden", () => ({
+    hidden: new Tensor("float32", new Float32Array(1), [1, 1, 1]),
+  }));
+  // A first-step graph, as FORMULA_MODEL.decoder is: logits plus a cache. Token
+  // 5 twice, then the end token 2.
+  const decoder = session("logits", () => {
+    steps++;
+    const present = new Tensor("float32", new Float32Array(1), [1, 1, 1, 1]);
+    const dispose = present.dispose.bind(present);
+    present.dispose = () => {
+      released++;
+      dispose();
+    };
+    const scores = steps < 3 ? [0, 0, 0, 0, 0, 9] : [0, 0, 9, 0, 0, 0];
+    return {
+      logits: new Tensor("float32", Float32Array.from(scores), [1, 1, 6]),
+      "present.0.decoder.key": present,
+    };
+  });
+  const tokenizer = { boundary: 2, decode: (ids: readonly number[]): string => ids.join(" ") };
+  const service = new FormulaService(
+    platform,
+    encoder,
+    { kind: "full", session: decoder },
+    tokenizer
+  );
+  const result = await service.run(platform.createCanvas(40, 20), {
+    x: 0,
+    y: 0,
+    width: 40,
+    height: 20,
+  });
+  expect(result.latex).toBe("5 5");
+  expect([steps, released]).toEqual([3, 3]);
 });
