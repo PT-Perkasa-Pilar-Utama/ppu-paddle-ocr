@@ -31,6 +31,7 @@ import {
   sessionOptionsFor,
 } from "./session-factory.js";
 import type { UnwarpResult } from "./unwarping/unwarping.service.js";
+import { checkUnwarpingOptions } from "./unwarping/options.js";
 import { UnwarpingService } from "./unwarping/unwarping.service.js";
 
 /**
@@ -127,6 +128,8 @@ export abstract class BasePaddleOcrService {
       options as unknown as Record<string, unknown>
     ) as unknown as PaddleOptions;
     this.options.session = this.options.session || DEFAULT_PADDLE_OPTIONS.session;
+    // Before initialize() downloads or opens a model it would then leave open.
+    checkUnwarpingOptions(this.options.unwarping);
   }
 
   protected log(message: string): void {

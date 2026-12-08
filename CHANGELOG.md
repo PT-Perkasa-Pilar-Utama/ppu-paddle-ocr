@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Benchmars pages). The default stays 1. `skipLandscape` leaves pages wider
   than tall alone, with the new skip reason `"landscape"`, because the model's
   portrait input squeezes a slide about two times. `unwarp()` results now
-  carry the measured `distortion`.
+  carry the measured `distortion`. A limit below 0 or not a number throws when
+  the service is constructed, before any model is downloaded.
 - **PDF page range:** `recognizePdf` and `recognizePdfStream` take
   `pages: [5, 6, 7]`, page numbers from 1. Only those pages are rendered and
   read, in the order given, so several processes can share one PDF. A page
