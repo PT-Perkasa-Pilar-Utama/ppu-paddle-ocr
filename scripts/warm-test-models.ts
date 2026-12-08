@@ -10,7 +10,7 @@
  * downloads into fast disk hits.
  *
  * Downloads the default (PP-OCRv6 small) plus the PP-OCRv5 English models the
- * dictionary tests use, the document pipeline models (about 263 MB), and the
+ * dictionary tests use, the document pipeline models (about 186 MB), and the
  * PP-OCRv5 Thai model its script test uses. Only the document tests need the
  * last two, so tests/preload-warm-cache.ts leaves them out.
  */

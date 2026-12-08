@@ -119,15 +119,30 @@ export async function loadDocument(
         tables
       );
     }
-    const formulas =
-      document.formulas === false
-        ? null
-        : new FormulaService(
-            platform,
-            await open("formulaEncoder", model.formulaEncoder, FORMULA_MODEL.encoder),
-            await open("formulaDecoder", model.formulaDecoder, FORMULA_MODEL.decoder),
-            parseFormulaTokenizer(await loadFile(model.formulaTokenizer, FORMULA_MODEL.tokenizer))
-          );
+    let formulas: FormulaService | null = null;
+    if (document.formulas !== false) {
+      const encoder = await open("formulaEncoder", model.formulaEncoder, FORMULA_MODEL.encoder);
+      const decoder = await open("formulaDecoder", model.formulaDecoder, FORMULA_MODEL.decoder);
+      // A caller's own decoder is not paired with the default cache step.
+      const cached =
+        model.formulaDecoderWithPast !== undefined || model.formulaDecoder === undefined;
+      formulas = new FormulaService(
+        platform,
+        encoder,
+        cached
+          ? {
+              kind: "cached",
+              first: decoder,
+              next: await open(
+                "formulaDecoder",
+                model.formulaDecoderWithPast,
+                FORMULA_MODEL.decoderWithPast
+              ),
+            }
+          : { kind: "full", session: decoder },
+        parseFormulaTokenizer(await loadFile(model.formulaTokenizer, FORMULA_MODEL.tokenizer))
+      );
+    }
 
     const scripts: ScriptReader[] = [];
     for (const script of document.scripts ?? []) {

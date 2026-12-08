@@ -44,6 +44,7 @@ describe("document pipeline on the web runtime", () => {
       table: await cached(TABLE_MODEL_URL),
       formulaEncoder: await cached(FORMULA_MODEL.encoder),
       formulaDecoder: await cached(FORMULA_MODEL.decoder),
+      formulaDecoderWithPast: await cached(FORMULA_MODEL.decoderWithPast),
       formulaTokenizer: await cached(FORMULA_MODEL.tokenizer),
     };
 

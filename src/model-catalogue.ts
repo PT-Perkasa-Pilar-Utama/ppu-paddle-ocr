@@ -91,16 +91,25 @@ export const HEBREW_MODEL: HebrewModelUrls = {
 };
 
 /** The files of a formula model. */
-export type FormulaModelUrls = Readonly<{ encoder: string; decoder: string; tokenizer: string }>;
+export type FormulaModelUrls = Readonly<{
+  encoder: string;
+  decoder: string;
+  decoderWithPast: string;
+  tokenizer: string;
+}>;
 
 /**
- * Formula to LaTeX: pix2text-mfr (about 118 MB), under the MIT license. It is
- * not a PaddleOCR model: Paddle publishes no ONNX formula model, and the
- * community exports of PP-FormulaNet_plus found were 594 MB and larger.
+ * Formula to LaTeX: pix2text-mfr with int8 weights and a decoder cache (about
+ * 41 MB), under the MIT license. It is not a PaddleOCR model: Paddle publishes
+ * no ONNX formula model, and the community exports of PP-FormulaNet_plus found
+ * were 594 MB and larger. On 315 OmniDocBench display formulas it read as well
+ * as the fp32 files without a cache (edit distance 0.175 against 0.177) at 320
+ * CPU ms per formula against 4,838.
  */
 export const FORMULA_MODEL: FormulaModelUrls = {
-  encoder: `${MODEL_BASE_URL}/formula/pix2text-mfr_encoder.onnx`,
-  decoder: `${MODEL_BASE_URL}/formula/pix2text-mfr_decoder.onnx`,
+  encoder: `${MODEL_BASE_URL}/formula/pix2text-mfr-int8_encoder.onnx`,
+  decoder: `${MODEL_BASE_URL}/formula/pix2text-mfr-int8_decoder.onnx`,
+  decoderWithPast: `${MODEL_BASE_URL}/formula/pix2text-mfr-int8_decoder_with_past.onnx`,
   tokenizer: `${MODEL_BASE_URL}/formula/pix2text-mfr_tokenizer.json`,
 };
 
@@ -112,6 +121,7 @@ export const DOCUMENT_MODEL_URLS: readonly string[] = [
   TABLE_MODEL_URL,
   FORMULA_MODEL.encoder,
   FORMULA_MODEL.decoder,
+  FORMULA_MODEL.decoderWithPast,
   FORMULA_MODEL.tokenizer,
 ];
 

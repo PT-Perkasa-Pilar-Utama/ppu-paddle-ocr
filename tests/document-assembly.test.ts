@@ -291,7 +291,12 @@ test("a formula that never ends counts as unread", async () => {
     return { logits: new Tensor("float32", Float32Array.of(0, 0, 0, 0, 0, 9), [1, 1, 6]) };
   });
   const tokenizer = { boundary: 2, decode: (): string => "x" };
-  const service = new FormulaService(platform, encoder, decoder, tokenizer);
+  const service = new FormulaService(
+    platform,
+    encoder,
+    { kind: "full", session: decoder },
+    tokenizer
+  );
 
   const result = await service.run(platform.createCanvas(40, 20), box(0, 0, 40, 20));
   expect(result).toEqual({ latex: "", confidence: 0 });

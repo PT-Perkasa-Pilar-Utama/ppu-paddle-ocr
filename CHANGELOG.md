@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   more fields than `DocumentPageResult`. Each page now carries them in its type
   (`PdfPage<T>`); before, they were passed on but untyped.
 
+### Changed
+
+- **Formulas read about 15 times faster:** the default formula model is now
+  pix2text-mfr with int8 weights and a decoder cache (41 MB, was 118 MB), a
+  re-export of the same checkpoint. On 315 OmniDocBench display formulas it
+  scored edit distance 0.175 against 0.177, at 320 CPU ms per formula against
+  4,838. The document models are now about 186 MB. `model.formulaDecoderWithPast`
+  sets the cache step; a `model.formulaDecoder` given without it decodes
+  without a cache, as before.
+
 ## [6.9.0] - 2026-12-05
 
 ### Added

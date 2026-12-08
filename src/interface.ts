@@ -88,8 +88,18 @@ export type ModelPathOptions = {
    */
   formulaEncoder?: ArrayBuffer | string;
 
-  /** Formula decoder without past key values. */
+  /**
+   * Formula decoder that reads every token so far. Given without
+   * `formulaDecoderWithPast`, it decodes alone, without a cache.
+   */
   formulaDecoder?: ArrayBuffer | string;
+
+  /**
+   * Formula decoder step that reads one token and the key and value cache
+   * that `formulaDecoder` returns (`present.*` outputs, `past_key_values.*`
+   * inputs, as optimum exports them).
+   */
+  formulaDecoderWithPast?: ArrayBuffer | string;
 
   /** The formula model's Hugging Face `tokenizer.json` (byte-level BPE). */
   formulaTokenizer?: ArrayBuffer | string;
@@ -436,7 +446,7 @@ export type DocumentStageOptions = {
   tables?: boolean;
 
   /**
-   * Read formulas as LaTeX (about 118 MB). When off, formulas go through text
+   * Read formulas as LaTeX (about 41 MB). When off, formulas go through text
    * recognition.
    * @default true
    */
@@ -466,7 +476,7 @@ export type DocumentOptions = Omit<DocumentStageOptions, "tables"> & {
   tables?: boolean | "accurate";
 
   /**
-   * Load the document models during `initialize()`: about 263 MB with every
+   * Load the document models during `initialize()`: about 186 MB with every
    * stage on, of which layout is 130 MB.
    * @default false
    */

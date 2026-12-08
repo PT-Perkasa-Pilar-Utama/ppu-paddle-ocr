@@ -203,10 +203,10 @@ Controls `recognizeDocument()`. It does not affect `recognize()` or `detect()`.
 | `orientation`         | `boolean`               | `true`  | Turn the page upright (7 MB)                                            |
 | `textlineOrientation` | `boolean`               | `true`  | Read lines that may be upside down both ways (1 MB)                     |
 | `tables`              | `boolean \| "accurate"` | `true`  | Read table structure (8 MB); `"accurate"` adds 497 MB                   |
-| `formulas`            | `boolean`               | `true`  | Read formulas as LaTeX (118 MB)                                         |
+| `formulas`            | `boolean`               | `true`  | Read formulas as LaTeX (41 MB)                                          |
 | `scripts`             | `DocumentScript[]`      | `[]`    | Presets, or `"hebrew"`, that also read every line (one model per entry) |
 
-Per call, `RecognizeDocumentOptions` takes the four stage switches, `includeFurniture` (default `false`), and `unwarp`. Model overrides in `model`: `layout`, `orientation`, `textlineOrientation`, `table`, `accurateTable`, `tableCells`, `formulaEncoder`, `formulaDecoder`, and `formulaTokenizer`. `layout: LAYOUT_V4_MODEL_URL` picks PP-DocLayoutV4 (137 MB); V3 stays the default because tables scored lower with V4.
+Per call, `RecognizeDocumentOptions` takes the four stage switches, `includeFurniture` (default `false`), and `unwarp`. Model overrides in `model`: `layout`, `orientation`, `textlineOrientation`, `table`, `accurateTable`, `tableCells`, `formulaEncoder`, `formulaDecoder`, `formulaDecoderWithPast`, and `formulaTokenizer`. A `formulaDecoder` given without `formulaDecoderWithPast` decodes without a cache. `layout: LAYOUT_V4_MODEL_URL` picks PP-DocLayoutV4 (137 MB); V3 stays the default because tables scored lower with V4.
 
 ## `RecognizeOptions` (per-call)
 
