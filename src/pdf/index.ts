@@ -27,6 +27,8 @@ import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import { init } from "@embedpdf/pdfium";
 import type { DocumentPage } from "../core/document/base-document-ocr.service.js";
 import { finishPages } from "../core/document/multi-page.js";
+
+export { finishPages };
 import type { DocumentPageResult, DocumentResult } from "../core/document/types.js";
 import type { RecognizeDocumentOptions } from "../interface.js";
 import { PdfFile } from "./pdfium.js";
@@ -56,8 +58,11 @@ export type RecognizePdfOptions = RecognizeDocumentOptions & {
   password?: string;
 
   /**
-   * Page numbers to read, from 1, in the order given. Other pages are not
-   * rendered. Use {@link countPdfPages} to split a PDF between processes.
+   * Page numbers to read, from 1, in the order given, each once. Other pages
+   * are not rendered. Use {@link countPdfPages} to split a PDF between
+   * processes. {@link recognizePdf} then labels repeated headers and footers
+   * and levels headings within the pages it read, so run the streams instead
+   * and call {@link finishPages} once on all the pages, in page order.
    * @default every page
    */
   pages?: readonly number[];
@@ -170,6 +175,9 @@ function pageIndexes(pages: readonly number[] | undefined, pageCount: number): n
   if (bad !== undefined) {
     throw new Error(`pages must be whole numbers from 1 to ${pageCount}, got ${bad}.`);
   }
+  // A page read twice would look like a repeated header or footer to finishPages.
+  const twice = pages.find((page, at) => pages.indexOf(page) !== at);
+  if (twice !== undefined) throw new Error(`pages lists page ${twice} more than once.`);
   return pages.map((page) => page - 1);
 }
 
