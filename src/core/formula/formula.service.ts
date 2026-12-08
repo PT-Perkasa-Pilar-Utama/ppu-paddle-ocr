@@ -162,14 +162,27 @@ export class FormulaService {
       // The step returns only the decoder's half of the cache; the encoder's
       // half from the first step stays.
       const next = new Map(cache);
+      const added: Tensor[] = [];
+      const replaced: Tensor[] = [];
       for (const [name, value] of Object.entries(results)) {
         if (!PRESENT.test(name)) continue;
         const key = name.replace(PRESENT, PAST);
-        next.get(key)?.dispose();
+        const old = cache.get(key);
+        if (old) replaced.push(old);
         next.set(key, value);
+        added.push(value);
       }
-      if (next.size === 0) throw new Error("Formula decoder returned no key and value cache.");
-      return { ...lastToken(results, session.outputNames[0]), cache: next };
+      try {
+        if (next.size === 0) throw new Error("Formula decoder returned no key and value cache.");
+        const token = lastToken(results, session.outputNames[0]);
+        // Replaced tensors go only after the step succeeded: on an error,
+        // decode() releases `cache`, which still holds them.
+        for (const tensor of replaced) tensor.dispose();
+        return { ...token, cache: next };
+      } catch (error) {
+        for (const tensor of added) tensor.dispose();
+        throw error;
+      }
     } finally {
       input.dispose();
     }
