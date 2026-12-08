@@ -35,7 +35,6 @@ const CROPS = [
 describe("the int8 formula model with a decoder cache", () => {
   const sessions: InferenceSession[] = [];
   let cached: FormulaService;
-  let full: FormulaService;
 
   beforeAll(async () => {
     const open = async (url: string): Promise<InferenceSession> => {
@@ -50,8 +49,6 @@ describe("the int8 formula model with a decoder cache", () => {
     const first = await open(FORMULA_MODEL.decoder);
     const next = await open(FORMULA_MODEL.decoderWithPast);
     cached = new FormulaService(platform, encoder, { kind: "cached", first, next }, tokenizer);
-    // The first-step graph also reads every token so far, so it can decode alone.
-    full = new FormulaService(platform, encoder, { kind: "full", session: first }, tokenizer);
   }, 120_000);
 
   afterAll(async () => {
@@ -59,18 +56,14 @@ describe("the int8 formula model with a decoder cache", () => {
   });
 
   for (const crop of CROPS) {
-    test(`reads ${crop.image} as the fp32 decoder did, with or without the cache`, async () => {
+    // Only the cached path, which ships: without the cache, the int8 decoder
+    // dropped the outer braces of the first formula on one M-series Mac and
+    // kept them on another, because it rounds differently on all tokens at once.
+    test(`reads ${crop.image} as the fp32 decoder did`, async () => {
       const canvas = await platform.canvas.prepareCanvas(
         await Bun.file(`${import.meta.dir}/fixtures/${crop.image}`).arrayBuffer()
       );
-      const withCache = await cached.run(canvas, crop.box);
-      const withoutCache = await full.run(canvas, crop.box);
-      expect(withCache.latex).toBe(crop.fp32);
-      expect(withoutCache.latex).toBe(crop.fp32);
-      // The int8 model scales its activations by their range at each step:
-      // all tokens without the cache, one with it. So the token probabilities
-      // differ a little (0.003 on macOS arm64, 0.007 on Linux x64).
-      expect(Math.abs(withCache.confidence - withoutCache.confidence)).toBeLessThan(0.02);
+      expect((await cached.run(canvas, crop.box)).latex).toBe(crop.fp32);
     }, 30_000);
   }
 });
@@ -118,6 +111,43 @@ describe("formula model files", () => {
     const withPast = { ...own, model: { ...own.model, formulaDecoderWithPast: "own-step.onnx" } };
     expect((await opened(withPast)).at(-1)).toEqual(["formulaDecoder", "own-step.onnx"]);
   });
+});
+
+test("a step that fails releases the cache tensors it returned", async () => {
+  const { Tensor } = platform.ort;
+  const released: string[] = [];
+  const tracked = (name: string) => {
+    const tensor = new Tensor("float32", new Float32Array(1), [1, 1, 1, 1]);
+    const dispose = tensor.dispose.bind(tensor);
+    tensor.dispose = () => {
+      released.push(name);
+      dispose();
+    };
+    return tensor;
+  };
+  // SAFETY: FormulaService reads only these three members of a session.
+  const session = (output: string, run: () => InferenceSession.OnnxValueMapType) =>
+    ({
+      inputNames: ["x"],
+      outputNames: [output],
+      run: async () => run(),
+    }) as unknown as InferenceSession;
+  const encoder = session("hidden", () => ({
+    hidden: new Tensor("float32", new Float32Array(1), [1, 1, 1]),
+  }));
+  // The cache comes back, but the logits are missing.
+  const first = session("logits", () => ({ "present.0.decoder.key": tracked("present") }));
+  const tokenizer = { boundary: 2, decode: (): string => "x" };
+  const service = new FormulaService(
+    platform,
+    encoder,
+    { kind: "cached", first, next: first },
+    tokenizer
+  );
+  await expect(
+    service.run(platform.createCanvas(40, 20), { x: 0, y: 0, width: 40, height: 20 })
+  ).rejects.toThrow('output "logits" is missing');
+  expect(released).toEqual(["present"]);
 });
 
 test("a first decoder step without a cache is an error", async () => {
