@@ -90,7 +90,7 @@ For a single image, the package entry points also export one-shot `ocr()` and
 `detect()` functions that initialize and destroy a service automatically. Use
 `PaddleOcrService` for repeated work so model sessions are reused.
 
-When the user only needs layout - where the text is, not what it says - point them at `detect(image, options?)` instead of `recognize()`. It runs just the detection model and returns `{ boxes: Box[] }` in original image coordinates. Same accepted inputs as `recognize()`, available on all three entry points, and also exposed as the CLI `detect` command and the serve app's `POST /v1/detect`.
+When the user only needs layout - where the text is, not what it says - point them at `detect(image, options?)` instead of `recognize()`. It runs just the detection model and returns `{ boxes: Box[] }` in original image coordinates, in reading order (lines from the top; on a page of vertical CJK columns, the columns from the right), so the boxes can go straight to `recognizeBoxes()`. Same accepted inputs as `recognize()`, available on all three entry points, and also exposed as the CLI `detect` command and the serve app's `POST /v1/detect`.
 
 ```ts
 const { boxes } = await service.detect(imageBuffer);

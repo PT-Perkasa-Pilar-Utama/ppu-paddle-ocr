@@ -2,6 +2,7 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import type { Box } from "../../interface.js";
+import { byColumnFromRight, isVerticalPage, lineDirections } from "../detection/box-geometry.js";
 import type { FlattenedPaddleOcrResult, PaddleOcrResult } from "../base-paddle-ocr.service.js";
 import type { RecognitionResult } from "../base-recognition.service.js";
 import type { CanvasOps, CoreCanvas } from "../platform.js";
@@ -26,56 +27,74 @@ export function flattenResults(results: RecognitionResult[]): FlattenedPaddleOcr
 }
 
 /**
- * Shapes recognition results into the grouped {@link PaddleOcrResult}:
- * items within half the running average height of the current line's y are
- * kept on that line, each line is sorted left-to-right, and lines are joined
- * with newlines.
+ * Shapes recognition results into the grouped {@link PaddleOcrResult}, with
+ * lines joined by newlines. Horizontal lines come from {@link groupAcross}. On
+ * a vertical page ({@link lineDirections}) each vertical line is a line of
+ * its own, and those come after the others, as columns from the right.
+ * Pass `verticalPage` decided on every detected box when some were dropped.
  */
-export function groupResultsByLine(results: RecognitionResult[]): PaddleOcrResult {
+export function groupResultsByLine(
+  results: RecognitionResult[],
+  verticalPage: boolean = isVerticalPage(results.map((result) => result.box))
+): PaddleOcrResult {
   if (results.length === 0) {
     return { text: "", lines: [], confidence: 0 };
   }
 
-  const lines: RecognitionResult[][] = [];
-  let currentLine: RecognitionResult[] = [];
-  const firstResult = results[0];
-  if (!firstResult) return { text: "", lines: [], confidence: 0 };
-  let currentY = firstResult.box.y;
-  let avgHeight = firstResult.box.height;
-
-  for (const result of results) {
-    const { box } = result;
-
-    if (Math.abs(box.y - currentY) < avgHeight / 2) {
-      currentLine.push(result);
-      avgHeight = (avgHeight * (currentLine.length - 1) + box.height) / currentLine.length;
-    } else {
-      currentLine.sort((a, b) => a.box.x - b.box.x);
-      lines.push(currentLine);
-      currentLine = [result];
-      currentY = box.y;
-      avgHeight = box.height;
-    }
-  }
-
-  if (currentLine.length > 0) {
-    currentLine.sort((a, b) => a.box.x - b.box.x);
-    lines.push(currentLine);
-  }
+  const directions = lineDirections(
+    results.map((result) => result.box),
+    verticalPage
+  );
+  const columns = results.filter((_, i) => directions[i] === "vertical").sort(byColumnFromRight);
+  const lines = [
+    ...groupAcross(results.filter((_, i) => directions[i] !== "vertical")),
+    ...columns.map((column) => [column]),
+  ];
 
   const fullText = lines.map((line) => line.map((r) => r.text).join(" ")).join("\n");
-
+  const totalItems = lines.reduce((sum, line) => sum + line.length, 0);
   const totalConfidence = lines.reduce(
     (sum, line) => sum + line.reduce((s, r) => s + r.confidence, 0),
     0
   );
-  const totalItems = lines.reduce((sum, line) => sum + line.length, 0);
 
   return {
     text: fullText,
     lines,
     confidence: totalItems > 0 ? totalConfidence / totalItems : 0,
   };
+}
+
+/**
+ * Groups items, given from the top, into horizontal lines: items within half
+ * the running average height of the current line's y are kept on that line,
+ * and each line is sorted left-to-right. It does not decide which items are
+ * vertical; the caller sets those apart first.
+ */
+export function groupAcross<T extends { box: Box }>(items: readonly T[]): T[][] {
+  const lines: T[][] = [];
+  const first = items[0];
+  if (!first) return lines;
+  let currentLine: T[] = [];
+  let currentY = first.box.y;
+  let avgHeight = first.box.height;
+
+  for (const item of items) {
+    const { box } = item;
+    if (Math.abs(box.y - currentY) < avgHeight / 2) {
+      currentLine.push(item);
+      avgHeight = (avgHeight * (currentLine.length - 1) + box.height) / currentLine.length;
+    } else {
+      currentLine.sort((a, b) => a.box.x - b.box.x);
+      lines.push(currentLine);
+      currentLine = [item];
+      currentY = box.y;
+      avgHeight = box.height;
+    }
+  }
+  currentLine.sort((a, b) => a.box.x - b.box.x);
+  lines.push(currentLine);
+  return lines;
 }
 
 /**
@@ -89,7 +108,14 @@ export function groupBoxesIntoLines(
 ): Array<Array<{ box: Box; index: number }>> {
   if (boxes.length === 0) return [];
 
-  const sorted = [...boxes].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+  // A vertical line is never merged with its neighbours: side by side, the
+  // columns of a vertical page made one crop the model read as nothing.
+  const directions = lineDirections(boxes.map(({ box }) => box));
+  const columns = boxes.filter((_, i) => directions[i] === "vertical").map((item) => [item]);
+  const across = boxes.filter((_, i) => directions[i] !== "vertical");
+  if (across.length === 0) return columns;
+
+  const sorted = [...across].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
 
   const lines: Array<Array<{ box: Box; index: number }>> = [];
   const firstSorted = sorted[0];
@@ -123,7 +149,7 @@ export function groupBoxesIntoLines(
     lines.push(currentLine);
   }
 
-  return lines;
+  return [...lines, ...columns];
 }
 
 /** Max factor a box may be stretched horizontally when normalized to the line height. */

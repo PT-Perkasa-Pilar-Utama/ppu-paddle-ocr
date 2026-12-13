@@ -78,14 +78,51 @@ function isTall(rect: Box): boolean {
  * lines. Elsewhere every box is horizontal: a lone "1" is as tall and narrow
  * as a short vertical line, so the shape of one box cannot decide.
  */
-export function lineDirections(rects: readonly Box[]): LineDirection[] {
+export function lineDirections(
+  rects: readonly Box[],
+  verticalPage: boolean = isVerticalPage(rects)
+): LineDirection[] {
+  return rects.map((rect) => (verticalPage && isTall(rect) ? "vertical" : "horizontal"));
+}
+
+/**
+ * Whether the lines are those of a vertical page: at least
+ * {@link MIN_VERTICAL_LINES} tall boxes, holding most of the text area.
+ * Decide it on every detected line: after the confidence filter drops a
+ * column, the rest may no longer pass.
+ */
+export function isVerticalPage(rects: readonly Box[]): boolean {
   const area = (rect: Box): number => rect.width * rect.height;
   const total = rects.reduce((sum, rect) => sum + area(rect), 0);
   const tallRects = rects.filter(isTall);
   const tall = tallRects.reduce((sum, rect) => sum + area(rect), 0);
-  const vertical =
-    tallRects.length >= MIN_VERTICAL_LINES && total > 0 && tall / total > VERTICAL_PAGE_SHARE;
-  return rects.map((rect) => (vertical && isTall(rect) ? "vertical" : "horizontal"));
+  return tallRects.length >= MIN_VERTICAL_LINES && total > 0 && tall / total > VERTICAL_PAGE_SHARE;
+}
+
+/**
+ * Items in reading order: horizontal lines from the top, each left to right,
+ * then the vertical lines of a vertical page, as columns from the right, as
+ * vertical Japanese and Chinese are read. {@link lineDirections} decides which
+ * lines are vertical.
+ */
+export function inReadingOrder<T extends { box: Box }>(items: readonly T[]): T[] {
+  const directions = lineDirections(items.map((item) => item.box));
+  const across = items.filter((_, i) => directions[i] !== "vertical");
+  const columns = items.filter((_, i) => directions[i] === "vertical");
+  return [
+    ...[...across].sort((a, b) =>
+      // Items whose tops differ by less than a quarter of their summed heights share a line.
+      Math.abs(a.box.y - b.box.y) < (a.box.height + b.box.height) / 4
+        ? a.box.x - b.box.x
+        : a.box.y - b.box.y
+    ),
+    ...[...columns].sort(byColumnFromRight),
+  ];
+}
+
+/** Orders vertical lines as columns from the right, as vertical Japanese and Chinese are read. */
+export function byColumnFromRight(a: { box: Box }, b: { box: Box }): number {
+  return b.box.x + b.box.width - (a.box.x + a.box.width) || a.box.y - b.box.y;
 }
 
 /**
