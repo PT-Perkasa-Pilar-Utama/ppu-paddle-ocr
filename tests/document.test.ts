@@ -98,12 +98,13 @@ describe("document pipeline", () => {
     const { markdown } = await service.recognizeDocument(page, {
       textLines: async (context) => {
         sameFrame = context.sameFrame;
+        // detect() gives reading order; the last line is body text, not furniture.
         const { boxes } = await service.detect(context.canvas);
-        const [first, ...rest] = boxes;
-        if (!first) throw new Error("no lines detected");
+        const last = boxes.at(-1);
+        if (!last) throw new Error("no lines detected");
         return [
-          { box: first, text: "Given By The Caller", confidence: 0.99 },
-          ...rest.map((box) => ({ box })),
+          ...boxes.slice(0, -1).map((box) => ({ box })),
+          { box: last, text: "Given By The Caller", confidence: 0.99 },
         ];
       },
       readFormula: () => false,

@@ -18,6 +18,7 @@ import type { BatchItemResult } from "./batch.js";
 import { collectBatch, streamBatch } from "./batch.js";
 import { cropDetectedBoxes } from "./detection/crop-boxes.js";
 import { loadCustomDictionary } from "./recognition/custom-dictionary.js";
+import { isVerticalPage } from "./detection/box-geometry.js";
 import { flattenResults, groupResultsByLine } from "./recognition/line-grouping.js";
 import { bypassesCache, cacheIdentity, globalImageCache, ImageCache } from "./image-cache.js";
 import { readImageBytes, toCanvas } from "./image-source.js";
@@ -342,7 +343,9 @@ export abstract class BasePaddleOcrService {
       // page they are straight, which the grouping relies on. Only then do the
       // boxes move back to the caller's photo.
       const mapping = unwarped?.status === "unwarped" ? unwarped.mapping : null;
-      const grouped = groupResultsByLine(results);
+      // Decided on every detected box: the confidence filter may have dropped
+      // a column, and the columns left must still read as columns.
+      const grouped = groupResultsByLine(results, isVerticalPage(boxes));
       // Without a mapping the page was not flattened and the boxes are
       // already in photo coordinates.
       const toSource = (items: RecognitionResult[]): RecognitionResult[] =>

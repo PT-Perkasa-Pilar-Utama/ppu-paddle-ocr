@@ -9,6 +9,7 @@ import {
   calculateResizeDimensions,
   extractBoxesFromContours,
   extractBoxesFromRegions,
+  inReadingOrder,
   resolveMaxSideLength,
 } from "./detection/box-geometry.js";
 import { imageToTensor, tensorToCanvas } from "./detection/image-tensor.js";
@@ -100,7 +101,10 @@ export class BaseDetectionService {
         return [];
       }
 
-      const detectedBoxes = this.postprocessDetection(detection, input);
+      // The detector finds boxes bottom to top; callers get them in reading order.
+      const detectedBoxes = inReadingOrder(
+        this.postprocessDetection(detection, input).map((box) => ({ box }))
+      ).map(({ box }) => box);
 
       if (this.debugging.debug && this.debugging.debugFolder && this.lastDetectionCanvas) {
         // A debug dump is an observation, not a step: a read-only filesystem or

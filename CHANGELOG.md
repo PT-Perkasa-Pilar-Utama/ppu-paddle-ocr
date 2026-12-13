@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Vertical Chinese and Japanese in `recognize()`:** the `per-line` and
+  `cross-line` strategies joined the columns of a vertical page into one
+  strip and read nothing, so the default strategy returned empty text. Each
+  column is now read on its own, turned upright, and `recognize()` puts the
+  columns after any horizontal lines, from the right, as the document
+  pipeline does. This needs a page of three or more columns that hold most
+  of the text: one or two columns, and a vertical line beside horizontal
+  text, are still padded as horizontal text and read as nothing.
+
+### Changed
+
+- **`detect()` returns boxes in reading order:** lines from the top, each
+  left to right, then the columns of a vertical page from the right. Before,
+  the order was the detector's own, bottom to top, so `detect()` followed by
+  `recognizeBoxes()` read a page backwards.
+
 ## [6.11.0] - 2026-12-09
 
 ### Added

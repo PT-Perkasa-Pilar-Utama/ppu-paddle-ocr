@@ -296,7 +296,7 @@ bounding boxes of the text regions it finds. Useful when you only need layout
 ```ts
 // Just the boxes
 const { boxes } = await service.detect(imageBuffer);
-// boxes: { x, y, width, height }[] in original image coordinates
+// boxes: { x, y, width, height }[] in original image coordinates, in reading order
 
 // Also return each region as a PNG buffer, index-aligned with boxes
 const { crops } = await service.detect(imageBuffer, { crop: true });

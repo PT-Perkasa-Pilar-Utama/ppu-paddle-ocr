@@ -4,8 +4,8 @@
 import type { Box } from "../../interface.js";
 import type { LayoutRegion } from "../layout/layout.service.js";
 import type { RecognitionResult } from "../base-recognition.service.js";
-import { lineDirections } from "../detection/box-geometry.js";
-import { groupResultsByLine } from "../recognition/line-grouping.js";
+import { byColumnFromRight, lineDirections } from "../detection/box-geometry.js";
+import { groupAcross } from "../recognition/line-grouping.js";
 import type { TableCellSlot, TableStructure } from "../table/structure.js";
 import { codeText } from "./code.js";
 import { intersectionOverUnion, shareInside, unionBox } from "./geometry.js";
@@ -41,13 +41,8 @@ export function toLines(
   vertical: ReadonlySet<DocumentItem> = NO_ITEMS
 ): DocumentItem[][] {
   const across = items.filter((item) => !vertical.has(item));
-  const byResult = new Map<RecognitionResult, DocumentItem>(across.map((item) => [item, item]));
-  const lines = groupResultsByLine([...across].sort(byPosition)).lines.map((line) =>
-    orderLine(line.flatMap((result) => byResult.get(result) ?? []))
-  );
-  const columns = items
-    .filter((item) => vertical.has(item))
-    .sort((a, b) => right(b.box) - right(a.box));
+  const lines = groupAcross([...across].sort(byPosition)).map((line) => orderLine(line));
+  const columns = items.filter((item) => vertical.has(item)).sort(byColumnFromRight);
   return [...lines, ...columns.map((column) => [column])];
 }
 

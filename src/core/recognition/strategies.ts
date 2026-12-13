@@ -4,7 +4,7 @@
 import type { Tensor } from "onnxruntime-common";
 import type { Box, DebuggingOptions, RecognitionOptions } from "../../interface.js";
 import type { CanvasOps, CoreCanvas, PlatformProvider } from "../platform.js";
-import { VERTICAL_LINE_RATIO } from "../detection/box-geometry.js";
+import { VERTICAL_LINE_RATIO, inReadingOrder } from "../detection/box-geometry.js";
 import { decodeResults } from "./ctc.js";
 import { MIN_CROP_WIDTH } from "./ctc.js";
 import { preprocessImage } from "./image-tensor.js";
@@ -88,15 +88,6 @@ async function recognizeText(
   }
 }
 
-function sortByReadingOrder(results: RecognitionResult[]): RecognitionResult[] {
-  return [...results].sort((a, b) => {
-    if (Math.abs(a.box.y - b.box.y) < (a.box.height + b.box.height) / 4) {
-      return a.box.x - b.box.x;
-    }
-    return a.box.y - b.box.y;
-  });
-}
-
 /**
  * Per-box strategy: recognize each detected box individually.
  */
@@ -135,7 +126,7 @@ export async function runPerBoxStrategy(
       box,
       confidence: recognized[i]?.confidence ?? 0,
     }));
-    return sortByReadingOrder(results);
+    return inReadingOrder(results);
   }
 
   // Debug mode keeps the sequential path: it saves each crop to disk with
@@ -154,7 +145,7 @@ export async function runPerBoxStrategy(
       results.push(result);
     }
   }
-  return sortByReadingOrder(results);
+  return inReadingOrder(results);
 }
 
 /**
@@ -210,7 +201,7 @@ export async function runLineStrategy(
     }
   });
 
-  return sortByReadingOrder(results);
+  return inReadingOrder(results);
 }
 
 /**
@@ -235,7 +226,10 @@ export async function runCrossLineStrategy(
     if (lineBoxes.length === 1) {
       const first = lineBoxes[0];
       if (!first) continue;
-      const canvas = cropRegion(sourceCanvas, first.box, ctx.platform.canvas);
+      const canvas = rotateTallCropIfNeeded(
+        cropRegion(sourceCanvas, first.box, ctx.platform.canvas),
+        ctx
+      );
       lineCrops.push({ canvas, boxes: lineBoxes, cropWidths: [canvas.width] });
     } else {
       const { mergedCanvas, cropWidths } = mergeLineCrop(
@@ -336,5 +330,5 @@ export async function runCrossLineStrategy(
     }
   }
 
-  return sortByReadingOrder(results);
+  return inReadingOrder(results);
 }
