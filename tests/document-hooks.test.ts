@@ -59,7 +59,7 @@ function source(read: Box[][]): DocumentTextSource {
         text: "recognized",
         confidence: 0.9,
         box,
-        direction,
+        direction: direction === "vertical" ? direction : "horizontal",
       }));
     },
   };

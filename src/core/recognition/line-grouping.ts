@@ -3,7 +3,7 @@
 
 import type { Box } from "../../interface.js";
 import { byColumnFromRight } from "../detection/box-geometry.js";
-import type { DetectedLine, LineDirection } from "../detection/box-geometry.js";
+import type { LineDirection, ResolvedLine } from "../detection/box-geometry.js";
 import type { FlattenedPaddleOcrResult, PaddleOcrResult } from "../base-paddle-ocr.service.js";
 import type { RecognitionResult } from "../base-recognition.service.js";
 import type { CanvasOps, CoreCanvas } from "../platform.js";
@@ -27,8 +27,8 @@ export function flattenResults(results: RecognitionResult[]): FlattenedPaddleOcr
   };
 }
 
-/** A detected line on its way through recognition: its box, index and direction. */
-export type LineItem = DetectedLine & { index: number };
+/** A resolved line on its way through recognition: its box, index and direction. */
+export type LineItem = ResolvedLine & { index: number };
 
 /** A recognition result that keeps the direction detection decided for its line. */
 export type DirectedResult = RecognitionResult & { direction: LineDirection };

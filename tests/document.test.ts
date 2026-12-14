@@ -75,6 +75,11 @@ describe("document pipeline", () => {
     ]);
   }, 60_000);
 
+  test("reads a two-character vertical label beside horizontal lines", async () => {
+    const { text } = await service.recognizeDocument(await fixture("vertical-two-characters.png"));
+    expect(text.split("\n").at(-1)).toBe("\u51fa\u53e3");
+  }, 60_000);
+
   test("turns an upside-down page and returns boxes of the input image", async () => {
     const upright = await platform.canvas.prepareCanvas(page);
     const turned = rotateCanvas(platform, upright, 180);

@@ -116,6 +116,19 @@ describe("vertical Chinese with the default model", () => {
     );
   }, 60_000);
 
+  // A two-character label has the shape of a lone "1": its turned reading
+  // decides, and the line keeps that reading.
+  test("a two-character vertical label beside lines, with every strategy", async () => {
+    const image = await Bun.file(
+      `${import.meta.dir}/fixtures/vertical-two-characters.png`
+    ).arrayBuffer();
+    const want = `${POEM.split("\n").slice(0, 2).join("")}\n${POEM.split("\n").slice(2).join("")}\n\u51fa\u53e3`;
+    for (const strategy of ["per-line", "cross-line", "per-box"] as const) {
+      const { text } = await service.recognize(image, { strategy, noCache: true });
+      expect({ strategy, text }).toEqual({ strategy, text: want });
+    }
+  }, 60_000);
+
   test("detect() gives boxes in reading order, for recognizeBoxes()", async () => {
     const { boxes } = await service.detect(page);
     const read = await service.recognizeBoxes(page, boxes);

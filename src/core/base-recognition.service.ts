@@ -11,10 +11,17 @@ import type {
   RecognitionStrategy,
   RecognizeOptions,
 } from "../interface.js";
-import { calculateResizeDimensions, pageLines } from "./detection/box-geometry.js";
+import {
+  calculateResizeDimensions,
+  inReadingOrder,
+  pageLines,
+  scaleBox,
+  scaleLine,
+} from "./detection/box-geometry.js";
 import type { DetectedLine } from "./detection/box-geometry.js";
 import { toRecognitionResult } from "./recognition/line-grouping.js";
-import type { DirectedResult, LineItem } from "./recognition/line-grouping.js";
+import type { DirectedResult } from "./recognition/line-grouping.js";
+import { resolveAmbiguousLines } from "./recognition/ambiguous.js";
 import { DISABLED_CONFIDENCE_THRESHOLD, dropNoise } from "./recognition/noise.js";
 import type { CoreCanvas, PlatformProvider } from "./platform.js";
 import { recognizeBestCrops, supportsDynamicBatch } from "./recognition/batched.js";
@@ -160,33 +167,39 @@ export class BaseRecognitionService {
       // scaled down to match for cropping, then results are scaled back up
       // so callers keep seeing original-image coordinates.
       const { canvas: cropCanvas, ratio: cropRatio } = this.buildCropCanvas(sourceCanvasForCrop);
-      const cropBoxes =
-        cropRatio === 1
-          ? validBoxes
-          : validBoxes.map((v) => ({ ...v, box: scaleBox(v.box, cropRatio) }));
+      const scaled =
+        cropRatio === 1 ? validBoxes : validBoxes.map((line) => scaleLine(line, cropRatio));
 
       const ctx = { ...this.buildContext(perCallOptions), ...hooks };
+      const { toRead: cropBoxes, readVertical } = await resolveAmbiguousLines(
+        cropCanvas,
+        scaled,
+        ctx,
+        charactersDictionary
+      );
 
-      let results: DirectedResult[];
-      switch (strategy) {
-        case "cross-line":
-          results = await runCrossLineStrategy(cropCanvas, cropBoxes, ctx, charactersDictionary);
-          break;
-        case "per-line":
-          results = await runLineStrategy(cropCanvas, cropBoxes, ctx, charactersDictionary);
-          break;
-        case "per-box":
-        default:
-          results = await runPerBoxStrategy(
-            cropCanvas,
-            cropBoxes,
-            ctx,
-            (canvas, box, index, total, debugPath, dict) =>
-              this.processBox(canvas, box, index, total, debugPath, ctx, dict),
-            charactersDictionary
-          );
-      }
+      let results: DirectedResult[] = [];
+      if (cropBoxes.length > 0)
+        switch (strategy) {
+          case "cross-line":
+            results = await runCrossLineStrategy(cropCanvas, cropBoxes, ctx, charactersDictionary);
+            break;
+          case "per-line":
+            results = await runLineStrategy(cropCanvas, cropBoxes, ctx, charactersDictionary);
+            break;
+          case "per-box":
+          default:
+            results = await runPerBoxStrategy(
+              cropCanvas,
+              cropBoxes,
+              ctx,
+              (canvas, box, index, total, debugPath, dict) =>
+                this.processBox(canvas, box, index, total, debugPath, ctx, dict),
+              charactersDictionary
+            );
+        }
 
+      results = inReadingOrder([...results, ...readVertical]);
       if (cropRatio !== 1) {
         results = results.map((r) => ({ ...r, box: scaleBox(r.box, 1 / cropRatio) }));
       }
@@ -278,7 +291,7 @@ export class BaseRecognitionService {
   /**
    * Filter out invalid boxes
    */
-  private filterValidBoxes(lines: readonly DetectedLine[]): LineItem[] {
+  private filterValidBoxes(lines: readonly DetectedLine[]): (DetectedLine & { index: number })[] {
     return lines
       .map((line, index) => ({ ...line, index }))
       .filter(({ box, index }) => this.isValidBox(box, index));
@@ -400,21 +413,4 @@ export class BaseRecognitionService {
 
     return outputTensor;
   }
-}
-
-/**
- * Scales a box's coordinates and dimensions by `ratio`, rounding to whole pixels.
- *
- * Width/height clamp to a 1px floor: an aggressive `maxCropSourceSideLength`
- * on a very large source (e.g. 300 on a 10000px scan, ratio 0.03) can round a
- * thin box to zero, and a zero-size crop throws inside the strategy - which
- * `run()`'s catch-all would turn into an empty result for the whole image.
- */
-function scaleBox(box: Box, ratio: number): Box {
-  return {
-    x: Math.round(box.x * ratio),
-    y: Math.round(box.y * ratio),
-    width: Math.max(1, Math.round(box.width * ratio)),
-    height: Math.max(1, Math.round(box.height * ratio)),
-  };
 }

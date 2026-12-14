@@ -54,12 +54,23 @@ export const VERTICAL_LINE_RATIO = 1.5;
 export type LineDirection = "horizontal" | "vertical";
 
 /**
- * A padded detector box with the direction detection decided on it before
- * padding. Later steps read the direction here: padding with the caller's
- * values, or clamped at the image edge, can leave a horizontal box as tall
- * as a vertical one.
+ * A padded box with its direction, decided on the box before padding. Later
+ * steps read the direction here: padding with the caller's values, or
+ * clamped at the image edge, can leave a horizontal box as tall as a
+ * vertical one.
  */
-export type DetectedLine = { box: Box; direction: LineDirection };
+export type ResolvedLine = { box: Box; direction: LineDirection };
+
+/**
+ * A tall box that shape cannot decide: a column of two characters and a
+ * lone "1" have the same shape. `box` is padded as horizontal text, as
+ * detect() returns it, and `verticalBox` as a vertical line. Recognition
+ * reads the vertical crop to decide.
+ */
+export type AmbiguousLine = { box: Box; direction: "ambiguous"; verticalBox: Box };
+
+/** A line as detection finds it. */
+export type DetectedLine = ResolvedLine | AmbiguousLine;
 
 /**
  * A page holds more than this share of its text area in vertical lines when
@@ -133,7 +144,9 @@ function isVerticalPage(rects: readonly Box[]): boolean {
  * then the vertical lines as columns from the right, as vertical Japanese
  * and Chinese are read.
  */
-export function inReadingOrder<T extends DetectedLine>(items: readonly T[]): T[] {
+export function inReadingOrder<T extends { box: Box; direction: DetectedLine["direction"] }>(
+  items: readonly T[]
+): T[] {
   const across = items.filter((item) => item.direction !== "vertical");
   const columns = items.filter((item) => item.direction === "vertical");
   return [
@@ -221,27 +234,29 @@ function padAndMap(
   toOriginal: (padded: Box) => Box
 ): DetectedLine[] {
   const directions = paddingDirections(rects);
+  const pad = (rect: Box, direction: LineDirection): Box =>
+    toOriginal(
+      applyPaddingToRect(rect, width, height, paddingVertical, paddingHorizontal, direction)
+    );
+  const isKept = (box: Box): boolean => box.width > 5 && box.height > 5;
   return rects
     .map((rect, i): DetectedLine => {
       const direction = directions[i] ?? "horizontal";
-      const padded = applyPaddingToRect(
-        rect,
-        width,
-        height,
-        paddingVertical,
-        paddingHorizontal,
-        direction
-      );
-      return { box: toOriginal(padded), direction };
+      const box = pad(rect, direction);
+      if (direction === "vertical" || !isTall(rect)) return { box, direction };
+      const verticalBox = pad(rect, "vertical");
+      return isKept(verticalBox)
+        ? { box, direction: "ambiguous", verticalBox }
+        : { box, direction: "horizontal" };
     })
-    .filter(({ box }) => box.width > 5 && box.height > 5);
+    .filter(({ box }) => isKept(box));
 }
 
 /**
  * Lines for boxes that carry no direction, such as the document pipeline's:
  * the page rule ({@link lineDirections}) decides.
  */
-export function pageLines(boxes: readonly Box[]): DetectedLine[] {
+export function pageLines(boxes: readonly Box[]): ResolvedLine[] {
   const directions = lineDirections(boxes);
   return boxes.map((box, i) => ({ box, direction: directions[i] ?? "horizontal" }));
 }
@@ -309,4 +324,28 @@ export function extractBoxesFromRegions(
     const y1 = Math.min(originalHeight, Math.round((padded.y + padded.height) * scale));
     return { x, y, width: x1 - x, height: y1 - y };
   });
+}
+
+/**
+ * Scales a box's coordinates and dimensions by `ratio`, rounding to whole pixels.
+ *
+ * Width/height clamp to a 1px floor: an aggressive `maxCropSourceSideLength`
+ * on a very large source (e.g. 300 on a 10000px scan, ratio 0.03) can round a
+ * thin box to zero, and a zero-size crop throws inside the strategy - which
+ * `run()`'s catch-all would turn into an empty result for the whole image.
+ */
+export function scaleBox(box: Box, ratio: number): Box {
+  return {
+    x: Math.round(box.x * ratio),
+    y: Math.round(box.y * ratio),
+    width: Math.max(1, Math.round(box.width * ratio)),
+    height: Math.max(1, Math.round(box.height * ratio)),
+  };
+}
+
+/** A line with its boxes scaled to the crop source. */
+export function scaleLine<T extends DetectedLine>(line: T, ratio: number): T {
+  return line.direction === "ambiguous"
+    ? { ...line, box: scaleBox(line.box, ratio), verticalBox: scaleBox(line.verticalBox, ratio) }
+    : { ...line, box: scaleBox(line.box, ratio) };
 }
