@@ -16,7 +16,7 @@ import type {
   RecognitionHooks,
   RecognitionResult,
 } from "../base-recognition.service.js";
-import { dropNoise } from "../base-recognition.service.js";
+import { dropNoise } from "../recognition/noise.js";
 import type { BatchItemResult } from "../batch.js";
 import { collectBatch, streamBatch } from "../batch.js";
 import { toCanvas } from "../image-source.js";

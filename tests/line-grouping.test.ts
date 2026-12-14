@@ -28,8 +28,12 @@ describe("mergeLineCrop", () => {
     // underline would be stretched 40x (2000px -> 80000px) and overflow the
     // surface limit.
     const lineBoxes = [
-      { box: { x: 0, y: 10, width: 100, height: 40 }, index: 0 },
-      { box: { x: 120, y: 30, width: 2000, height: 1 }, index: 1 },
+      { box: { x: 0, y: 10, width: 100, height: 40 }, index: 0, direction: "horizontal" as const },
+      {
+        box: { x: 120, y: 30, width: 2000, height: 1 },
+        index: 1,
+        direction: "horizontal" as const,
+      },
     ];
 
     const lines = groupBoxesIntoLines(lineBoxes);

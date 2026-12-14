@@ -4,6 +4,7 @@ import {
   applyPaddingToRect,
   extractBoxesFromContours,
   lineDirections,
+  paddingDirections,
 } from "../src/core/detection/box-geometry.js";
 
 /**
@@ -36,9 +37,11 @@ describe("extractBoxesFromContours", () => {
       });
 
     try {
-      const boxes = extractBoxesFromContours(contours, 100, 100, 1, 100, 100, 20, 0, 0);
+      const lines = extractBoxesFromContours(contours, 100, 100, 1, 100, 100, 20, 0, 0);
 
-      expect(boxes).toEqual([{ x: 10, y: 10, width: 40, height: 20 }]);
+      expect(lines).toEqual([
+        { box: { x: 10, y: 10, width: 40, height: 20 }, direction: "horizontal" },
+      ]);
       expect(handedOut).toHaveLength(2);
       expect(handedOut.every((contour) => contour.isDeleted())).toBe(true);
     } finally {
@@ -64,6 +67,17 @@ describe("line directions", () => {
   test("a tall box on a page of horizontal lines stays horizontal", () => {
     const page = [rect(0, 600, 40), rect(0, 500, 40), rect(700, 6, 20)];
     expect(lineDirections(page)).toEqual(["horizontal", "horizontal", "horizontal"]);
+  });
+
+  // Unpadded boxes measured on rendered pages: columns of three CJK characters
+  // alone (22x102) and beside four lines (25x120), and a thin light "j" (12x43).
+  test("detection pads a box four times taller than wide as a vertical line", () => {
+    expect(paddingDirections([rect(0, 22, 102)])).toEqual(["vertical"]);
+    const lines = [rect(0, 378, 20), rect(0, 376, 20), rect(0, 377, 20), rect(0, 376, 20)];
+    expect(paddingDirections([...lines, rect(700, 25, 120)]).at(-1)).toBe("vertical");
+    expect(paddingDirections([rect(0, 12, 43)])).toEqual(["horizontal"]);
+    // The page rule alone, which the document pipeline keeps, needs three such lines.
+    expect(lineDirections([rect(0, 22, 102)])).toEqual(["horizontal"]);
   });
 
   test("a vertical line is padded from its width, along and across", () => {

@@ -2,7 +2,8 @@
 // Copyright (c) 2026 PT Perkasa Pilar Utama
 
 import type { Box } from "../../interface.js";
-import { byColumnFromRight, isVerticalPage, lineDirections } from "../detection/box-geometry.js";
+import { byColumnFromRight } from "../detection/box-geometry.js";
+import type { DetectedLine, LineDirection } from "../detection/box-geometry.js";
 import type { FlattenedPaddleOcrResult, PaddleOcrResult } from "../base-paddle-ocr.service.js";
 import type { RecognitionResult } from "../base-recognition.service.js";
 import type { CanvasOps, CoreCanvas } from "../platform.js";
@@ -26,28 +27,35 @@ export function flattenResults(results: RecognitionResult[]): FlattenedPaddleOcr
   };
 }
 
+/** A detected line on its way through recognition: its box, index and direction. */
+export type LineItem = DetectedLine & { index: number };
+
+/** A recognition result that keeps the direction detection decided for its line. */
+export type DirectedResult = RecognitionResult & { direction: LineDirection };
+
+/** The public result, without the direction. */
+export function toRecognitionResult({ text, box, confidence }: DirectedResult): RecognitionResult {
+  return { text, box, confidence };
+}
+
 /**
  * Shapes recognition results into the grouped {@link PaddleOcrResult}, with
- * lines joined by newlines. Horizontal lines come from {@link groupAcross}. On
- * a vertical page ({@link lineDirections}) each vertical line is a line of
- * its own, and those come after the others, as columns from the right.
- * Pass `verticalPage` decided on every detected box when some were dropped.
+ * lines joined by newlines. Horizontal lines come from {@link groupAcross}.
+ * Each vertical line is a line of its own, and those come after the others,
+ * as columns from the right. The direction is the one detection decided, so
+ * it holds after the confidence filter has dropped some of a page's lines.
  */
-export function groupResultsByLine(
-  results: RecognitionResult[],
-  verticalPage: boolean = isVerticalPage(results.map((result) => result.box))
-): PaddleOcrResult {
-  if (results.length === 0) {
+export function groupResultsByLine(directed: readonly DirectedResult[]): PaddleOcrResult {
+  if (directed.length === 0) {
     return { text: "", lines: [], confidence: 0 };
   }
 
-  const directions = lineDirections(
-    results.map((result) => result.box),
-    verticalPage
-  );
-  const columns = results.filter((_, i) => directions[i] === "vertical").sort(byColumnFromRight);
+  const results = directed.map(toRecognitionResult);
+  const vertical = (_: RecognitionResult, i: number): boolean =>
+    directed[i]?.direction === "vertical";
+  const columns = results.filter(vertical).sort(byColumnFromRight);
   const lines = [
-    ...groupAcross(results.filter((_, i) => directions[i] !== "vertical")),
+    ...groupAcross(results.filter((result, i) => !vertical(result, i))),
     ...columns.map((column) => [column]),
   ];
 
@@ -103,21 +111,18 @@ export function groupAcross<T extends { box: Box }>(items: readonly T[]): T[][] 
  * Boxes within 50% of the average line height are placed on the same line,
  * then each line is sorted left-to-right.
  */
-export function groupBoxesIntoLines(
-  boxes: Array<{ box: Box; index: number }>
-): Array<Array<{ box: Box; index: number }>> {
+export function groupBoxesIntoLines(boxes: LineItem[]): LineItem[][] {
   if (boxes.length === 0) return [];
 
   // A vertical line is never merged with its neighbours: side by side, the
   // columns of a vertical page made one crop the model read as nothing.
-  const directions = lineDirections(boxes.map(({ box }) => box));
-  const columns = boxes.filter((_, i) => directions[i] === "vertical").map((item) => [item]);
-  const across = boxes.filter((_, i) => directions[i] !== "vertical");
+  const columns = boxes.filter((item) => item.direction === "vertical").map((item) => [item]);
+  const across = boxes.filter((item) => item.direction !== "vertical");
   if (across.length === 0) return columns;
 
   const sorted = [...across].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
 
-  const lines: Array<Array<{ box: Box; index: number }>> = [];
+  const lines: LineItem[][] = [];
   const firstSorted = sorted[0];
   if (!firstSorted) return [];
   let currentLine = [firstSorted];

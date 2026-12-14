@@ -42,15 +42,16 @@ function createServiceWithMocks() {
     detectionSession: { release: async () => {} },
     recognitionSession: { release: async () => {} },
     detector: {
-      run: async () => {
+      runLines: async () => {
         calls.detector += 1;
-        return [{ x: 0, y: 0, width: 10, height: 10 }] as Detection[];
+        const boxes = [{ x: 0, y: 0, width: 10, height: 10 }] as Detection[];
+        return boxes.map((box) => ({ box, direction: "horizontal" }));
       },
     },
     recognitor: {
-      run: async () => {
+      runLines: async () => {
         calls.recognitor += 1;
-        return baseRecognition;
+        return baseRecognition.map((result) => ({ ...result, direction: "horizontal" }));
       },
     },
   });

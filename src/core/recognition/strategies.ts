@@ -15,6 +15,7 @@ import {
   packIntoBatches,
   splitTextByPositions,
 } from "./line-grouping.js";
+import type { DirectedResult, LineItem } from "./line-grouping.js";
 import type { RecognitionResult } from "../base-recognition.service.js";
 
 /** Minimal context passed from `BaseRecognitionService` into strategy helpers. */
@@ -93,7 +94,7 @@ async function recognizeText(
  */
 export async function runPerBoxStrategy(
   sourceCanvas: CoreCanvas,
-  validBoxes: Array<{ box: Box; index: number }>,
+  validBoxes: LineItem[],
   ctx: RecognitionContext,
   processBox: (
     canvas: CoreCanvas,
@@ -104,7 +105,7 @@ export async function runPerBoxStrategy(
     dict?: string[]
   ) => Promise<RecognitionResult | null>,
   charactersDictionary?: string[]
-): Promise<RecognitionResult[]> {
+): Promise<DirectedResult[]> {
   const cropsDebugPath = ctx.debugging.debugFolder
     ? `${ctx.debugging.debugFolder}${ctx.platform.pathSeparator}crops`
     : "";
@@ -121,18 +122,19 @@ export async function runPerBoxStrategy(
       rotateTallCropIfNeeded(cropRegion(sourceCanvas, box, ctx.platform.canvas), ctx)
     );
     const recognized = await recognizeBestCrops(crops, ctx, charactersDictionary);
-    const results = validBoxes.map(({ box }, i) => ({
+    const results = validBoxes.map(({ box, direction }, i) => ({
       text: recognized[i]?.text ?? "",
       box,
       confidence: recognized[i]?.confidence ?? 0,
+      direction,
     }));
     return inReadingOrder(results);
   }
 
   // Debug mode keeps the sequential path: it saves each crop to disk with
   // its per-box timing, which batching would interleave.
-  const results: RecognitionResult[] = [];
-  for (const { box, index } of validBoxes) {
+  const results: DirectedResult[] = [];
+  for (const { box, index, direction } of validBoxes) {
     const result = await processBox(
       sourceCanvas,
       box,
@@ -142,7 +144,7 @@ export async function runPerBoxStrategy(
       charactersDictionary
     );
     if (result !== null) {
-      results.push(result);
+      results.push({ ...result, direction });
     }
   }
   return inReadingOrder(results);
@@ -153,10 +155,10 @@ export async function runPerBoxStrategy(
  */
 export async function runLineStrategy(
   sourceCanvas: CoreCanvas,
-  validBoxes: Array<{ box: Box; index: number }>,
+  validBoxes: LineItem[],
   ctx: RecognitionContext,
   charactersDictionary?: string[]
-): Promise<RecognitionResult[]> {
+): Promise<DirectedResult[]> {
   const lines = groupBoxesIntoLines(validBoxes);
 
   type LineJob = { lineBoxes: typeof validBoxes; cropWidths: number[] | null };
@@ -184,19 +186,27 @@ export async function runLineStrategy(
 
   const recognized = await recognizeCropsBatched(crops, ctx, charactersDictionary);
 
-  const results: RecognitionResult[] = [];
+  const results: DirectedResult[] = [];
   jobs.forEach((job, i) => {
     const rec = recognized[i];
     if (!rec) return;
     if (job.cropWidths === null) {
       const first = job.lineBoxes[0];
-      if (first) results.push({ text: rec.text, box: first.box, confidence: rec.confidence });
+      if (first) {
+        const { box, direction } = first;
+        results.push({ text: rec.text, box, confidence: rec.confidence, direction });
+      }
     } else {
       const pieces = splitTextByPositions(rec.text, rec.positions, job.cropWidths);
       for (let i2 = 0; i2 < job.lineBoxes.length; i2++) {
         const lb = job.lineBoxes[i2];
         if (!lb) continue;
-        results.push({ text: (pieces[i2] ?? "").trim(), box: lb.box, confidence: rec.confidence });
+        results.push({
+          text: (pieces[i2] ?? "").trim(),
+          box: lb.box,
+          confidence: rec.confidence,
+          direction: lb.direction,
+        });
       }
     }
   });
@@ -209,17 +219,17 @@ export async function runLineStrategy(
  */
 export async function runCrossLineStrategy(
   sourceCanvas: CoreCanvas,
-  validBoxes: Array<{ box: Box; index: number }>,
+  validBoxes: LineItem[],
   ctx: RecognitionContext,
   charactersDictionary?: string[]
-): Promise<RecognitionResult[]> {
+): Promise<DirectedResult[]> {
   const lines = groupBoxesIntoLines(validBoxes);
   const targetHeight = ctx.options.imageHeight ?? 48;
   const SEPARATOR_GAP = 20;
 
   const lineCrops: Array<{
     canvas: CoreCanvas;
-    boxes: Array<{ box: Box; index: number }>;
+    boxes: LineItem[];
     cropWidths: number[];
   }> = [];
   for (const lineBoxes of lines) {
@@ -259,7 +269,7 @@ export async function runCrossLineStrategy(
     SEPARATOR_GAP
   );
 
-  const results: RecognitionResult[] = [];
+  const results: DirectedResult[] = [];
   for (const batch of batches) {
     const batchSorted = [...batch].sort((a, b) => a.index - b.index);
     const maxOriginalHeight = Math.max(...batchSorted.map((item) => item.originalHeight));
@@ -306,7 +316,7 @@ export async function runCrossLineStrategy(
     // cropWidths scaled to its drawn width, with the inter-line separator
     // attached to the previous line's last box.
     const flatSegments: number[] = [];
-    const flatBoxes: Array<{ box: Box; index: number }> = [];
+    const flatBoxes: LineItem[] = [];
     for (let i = 0; i < batchSorted.length; i++) {
       const item = batchSorted[i];
       const drawWidth = stretchedWidths[i];
@@ -326,7 +336,12 @@ export async function runCrossLineStrategy(
     for (let k = 0; k < flatBoxes.length; k++) {
       const lb = flatBoxes[k];
       if (!lb) continue;
-      results.push({ text: (pieces[k] ?? "").trim(), box: lb.box, confidence: batchConf });
+      results.push({
+        text: (pieces[k] ?? "").trim(),
+        box: lb.box,
+        confidence: batchConf,
+        direction: lb.direction,
+      });
     }
   }
 
