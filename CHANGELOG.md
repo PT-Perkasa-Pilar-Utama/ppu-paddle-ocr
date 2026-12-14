@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the order was the detector's own, bottom to top, so `detect()` followed by
   `recognizeBoxes()` read a page backwards.
 
+### Security
+
+- Lockfile: `protobufjs` to 7.6.6, past GHSA-vr58-973w-rrxh (CVSS 6.9) and
+  GHSA-85hq-9rm8-3w8q (CVSS 3.7). It comes in through `onnxruntime-web`,
+  whose `^7.2.4` range already allows 7.6.6, so installs of the published
+  package resolve their own version.
+
 ## [6.11.0] - 2026-12-09
 
 ### Added
