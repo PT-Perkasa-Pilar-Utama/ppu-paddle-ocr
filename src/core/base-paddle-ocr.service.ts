@@ -18,8 +18,11 @@ import type { BatchItemResult } from "./batch.js";
 import { collectBatch, streamBatch } from "./batch.js";
 import { cropDetectedBoxes } from "./detection/crop-boxes.js";
 import { loadCustomDictionary } from "./recognition/custom-dictionary.js";
-import { isVerticalPage } from "./detection/box-geometry.js";
-import { flattenResults, groupResultsByLine } from "./recognition/line-grouping.js";
+import {
+  flattenResults,
+  groupResultsByLine,
+  toRecognitionResult,
+} from "./recognition/line-grouping.js";
 import { bypassesCache, cacheIdentity, globalImageCache, ImageCache } from "./image-cache.js";
 import { readImageBytes, toCanvas } from "./image-source.js";
 import type { CoreCanvas, PlatformProvider } from "./platform.js";
@@ -317,9 +320,9 @@ export abstract class BasePaddleOcrService {
       const canvas = unwarped ? unwarped.canvas : sourceCanvas;
       // SAFETY: initialize() constructs the detector before any recognize call,
       // and the guard at the top of this method rejects an uninitialized service.
-      const boxes = await (this.detector as BaseDetectionService).run(canvas);
+      const lines = await (this.detector as BaseDetectionService).runLines(canvas);
 
-      if (boxes.length === 0) {
+      if (lines.length === 0) {
         return options?.flatten
           ? { text: "", results: [], confidence: 0 }
           : { text: "", lines: [], confidence: 0 };
@@ -332,9 +335,9 @@ export abstract class BasePaddleOcrService {
       const strategy = options?.strategy ?? this.options.recognition?.strategy ?? "per-line";
       // SAFETY: as with the detector, initialize() sets this and the guard at
       // the top of the method rejects an uninitialized service.
-      const results = await (this.recognitor as BaseRecognitionService).run(
+      const results = await (this.recognitor as BaseRecognitionService).runLines(
         canvas,
-        boxes,
+        lines,
         dict,
         strategy,
         options
@@ -343,9 +346,7 @@ export abstract class BasePaddleOcrService {
       // page they are straight, which the grouping relies on. Only then do the
       // boxes move back to the caller's photo.
       const mapping = unwarped?.status === "unwarped" ? unwarped.mapping : null;
-      // Decided on every detected box: the confidence filter may have dropped
-      // a column, and the columns left must still read as columns.
-      const grouped = groupResultsByLine(results, isVerticalPage(boxes));
+      const grouped = groupResultsByLine(results);
       // Without a mapping the page was not flattened and the boxes are
       // already in photo coordinates.
       const toSource = (items: RecognitionResult[]): RecognitionResult[] =>
@@ -359,7 +360,7 @@ export abstract class BasePaddleOcrService {
       }
 
       if (!options?.flatten) return groupedResult;
-      const flattened = flattenResults(results);
+      const flattened = flattenResults(results.map(toRecognitionResult));
       return { ...flattened, results: toSource(flattened.results) };
     } catch (e: unknown) {
       if (this.options.debugging?.verbose) {

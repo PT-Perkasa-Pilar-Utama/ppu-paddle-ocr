@@ -11,7 +11,11 @@ import type {
   RecognitionStrategy,
   RecognizeOptions,
 } from "../interface.js";
-import { calculateResizeDimensions } from "./detection/box-geometry.js";
+import { calculateResizeDimensions, pageLines } from "./detection/box-geometry.js";
+import type { DetectedLine } from "./detection/box-geometry.js";
+import { toRecognitionResult } from "./recognition/line-grouping.js";
+import type { DirectedResult, LineItem } from "./recognition/line-grouping.js";
+import { DISABLED_CONFIDENCE_THRESHOLD, dropNoise } from "./recognition/noise.js";
 import type { CoreCanvas, PlatformProvider } from "./platform.js";
 import { recognizeBestCrops, supportsDynamicBatch } from "./recognition/batched.js";
 import type { RecognitionContext } from "./recognition/strategies.js";
@@ -23,11 +27,7 @@ import {
   runPerBoxStrategy,
 } from "./recognition/strategies.js";
 
-const DISABLED_CONFIDENCE_THRESHOLD = 0;
-const MAXIMUM_CONFIDENCE = 1;
 const SEQUENTIAL_BATCH_SIZE = 1;
-const SYMBOL_CONFIDENCE_OFFSET = 0.3;
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
 /**
  * A single recognized text item with its bounding box and confidence.
@@ -46,28 +46,6 @@ export type RecognitionResult = {
 
 /** Steps a caller adds to recognition. */
 export type RecognitionHooks = Pick<RecognitionContext, "alternateCrops">;
-
-/**
- * Drop noise read as text (hatch patterns, logos, barcodes), the way upstream
- * PaddleOCR's drop_score does. A threshold of 0 keeps everything.
- *
- * Noise reads at 0.2-0.45 confidence; real text measures >= 0.65 on our
- * regression set. Symbol-only items (no letter or digit) carry no language
- * evidence - ruled separator lines read as "+-" at ~0.69 - so they must clear
- * a higher bar.
- */
-export function dropNoise(
-  results: RecognitionResult[],
-  minimumConfidence: number
-): RecognitionResult[] {
-  if (minimumConfidence <= DISABLED_CONFIDENCE_THRESHOLD) return results;
-  return results.filter((r) => {
-    const bar = LETTER_OR_DIGIT.test(r.text)
-      ? minimumConfidence
-      : Math.min(MAXIMUM_CONFIDENCE, minimumConfidence + SYMBOL_CONFIDENCE_OFFSET);
-    return r.confidence >= bar;
-  });
-}
 
 /**
  * Service for detecting and recognizing text in images
@@ -116,7 +94,8 @@ export class BaseRecognitionService {
   }
 
   /**
-   * Main method to run text recognition on an image with detected regions
+   * Main method to run text recognition on an image with detected regions.
+   * Boxes carry no direction, so the page rule decides which are vertical.
    * @param image The original image buffer or image in Canvas
    * @param detection Array of bounding boxes from text detection
    * @param charactersDictionary Optional custom character dictionary
@@ -130,6 +109,29 @@ export class BaseRecognitionService {
     perCallOptions?: RecognizeOptions,
     hooks: RecognitionHooks = {}
   ): Promise<RecognitionResult[]> {
+    const results = await this.runLines(
+      image,
+      pageLines(detection),
+      charactersDictionary,
+      strategy,
+      perCallOptions,
+      hooks
+    );
+    return results.map(toRecognitionResult);
+  }
+
+  /**
+   * {@link run} on detected lines, each with the direction detection decided,
+   * which the results keep.
+   */
+  async runLines(
+    image: ArrayBuffer | CoreCanvas,
+    detection: readonly DetectedLine[],
+    charactersDictionary?: string[],
+    strategy: RecognitionStrategy = "per-line",
+    perCallOptions?: RecognizeOptions,
+    hooks: RecognitionHooks = {}
+  ): Promise<DirectedResult[]> {
     this.log("Starting text recognition process");
 
     try {
@@ -165,7 +167,7 @@ export class BaseRecognitionService {
 
       const ctx = { ...this.buildContext(perCallOptions), ...hooks };
 
-      let results: RecognitionResult[];
+      let results: DirectedResult[];
       switch (strategy) {
         case "cross-line":
           results = await runCrossLineStrategy(cropCanvas, cropBoxes, ctx, charactersDictionary);
@@ -276,9 +278,9 @@ export class BaseRecognitionService {
   /**
    * Filter out invalid boxes
    */
-  private filterValidBoxes(boxes: Box[]): Array<{ box: Box; index: number }> {
-    return boxes
-      .map((box, index) => ({ box, index }))
+  private filterValidBoxes(lines: readonly DetectedLine[]): LineItem[] {
+    return lines
+      .map((line, index) => ({ ...line, index }))
       .filter(({ box, index }) => this.isValidBox(box, index));
   }
 

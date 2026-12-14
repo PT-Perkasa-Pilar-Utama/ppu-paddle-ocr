@@ -54,6 +54,14 @@ export const VERTICAL_LINE_RATIO = 1.5;
 export type LineDirection = "horizontal" | "vertical";
 
 /**
+ * A padded detector box with the direction detection decided on it before
+ * padding. Later steps read the direction here: padding with the caller's
+ * values, or clamped at the image edge, can leave a horizontal box as tall
+ * as a vertical one.
+ */
+export type DetectedLine = { box: Box; direction: LineDirection };
+
+/**
  * A page holds more than this share of its text area in vertical lines when
  * it is set vertically, as Japanese and Chinese often are.
  */
@@ -63,35 +71,56 @@ const VERTICAL_PAGE_SHARE = 0.5;
  * A vertical page has at least this many vertical lines. One tall box can be
  * a single letter: an image of "i" alone read as "1" when its box was taken
  * for a vertical line.
- *
- * ponytail: a page of one or two vertical lines is padded as horizontal text,
- * as before. Lower this if such pages turn up.
  */
 const MIN_VERTICAL_LINES = 3;
+
+/**
+ * A box at least this many times taller than wide is a vertical line on any
+ * page, beside horizontal text or alone. Unpadded detector boxes of lone
+ * glyphs (i, 1, l, I, !, |, j, t, f in five fonts at 16 to 96 px) were at
+ * most 3.58 times taller than wide; columns of three or more CJK characters
+ * were at least 4.64.
+ *
+ * ponytail: a lone column of two characters (2.7 to 3.0) is still padded as
+ * horizontal text and lost, because glyphs reach that shape too.
+ */
+const COLUMN_RATIO = 4;
 
 function isTall(rect: Box): boolean {
   return rect.height >= VERTICAL_LINE_RATIO * rect.width;
 }
 
 /**
- * The direction of each line. On a vertical page, tall boxes are vertical
- * lines. Elsewhere every box is horizontal: a lone "1" is as tall and narrow
- * as a short vertical line, so the shape of one box cannot decide.
+ * The direction of each line by the page alone: on a vertical page, tall
+ * boxes are vertical lines, and elsewhere every box is horizontal. The
+ * document pipeline uses it on any boxes, including a PDF text layer's tight
+ * word boxes, where a one-letter word is as tall as a column.
  */
-export function lineDirections(
-  rects: readonly Box[],
-  verticalPage: boolean = isVerticalPage(rects)
-): LineDirection[] {
+export function lineDirections(rects: readonly Box[]): LineDirection[] {
+  const verticalPage = isVerticalPage(rects);
   return rects.map((rect) => (verticalPage && isTall(rect) ? "vertical" : "horizontal"));
+}
+
+/**
+ * The direction of each unpadded detector box, which decides its padding:
+ * {@link lineDirections}, and on any page a box {@link COLUMN_RATIO} times
+ * taller than wide. The detector's own box expansion keeps a lone glyph
+ * under that shape, which a PDF's tight word boxes do not.
+ */
+export function paddingDirections(rects: readonly Box[]): LineDirection[] {
+  const directions = lineDirections(rects);
+  return rects.map((rect, i) =>
+    directions[i] === "vertical" || (isTall(rect) && rect.height >= COLUMN_RATIO * rect.width)
+      ? "vertical"
+      : "horizontal"
+  );
 }
 
 /**
  * Whether the lines are those of a vertical page: at least
  * {@link MIN_VERTICAL_LINES} tall boxes, holding most of the text area.
- * Decide it on every detected line: after the confidence filter drops a
- * column, the rest may no longer pass.
  */
-export function isVerticalPage(rects: readonly Box[]): boolean {
+function isVerticalPage(rects: readonly Box[]): boolean {
   const area = (rect: Box): number => rect.width * rect.height;
   const total = rects.reduce((sum, rect) => sum + area(rect), 0);
   const tallRects = rects.filter(isTall);
@@ -100,15 +129,13 @@ export function isVerticalPage(rects: readonly Box[]): boolean {
 }
 
 /**
- * Items in reading order: horizontal lines from the top, each left to right,
- * then the vertical lines of a vertical page, as columns from the right, as
- * vertical Japanese and Chinese are read. {@link lineDirections} decides which
- * lines are vertical.
+ * Lines in reading order: horizontal lines from the top, each left to right,
+ * then the vertical lines as columns from the right, as vertical Japanese
+ * and Chinese are read.
  */
-export function inReadingOrder<T extends { box: Box }>(items: readonly T[]): T[] {
-  const directions = lineDirections(items.map((item) => item.box));
-  const across = items.filter((_, i) => directions[i] !== "vertical");
-  const columns = items.filter((_, i) => directions[i] === "vertical");
+export function inReadingOrder<T extends DetectedLine>(items: readonly T[]): T[] {
+  const across = items.filter((item) => item.direction !== "vertical");
+  const columns = items.filter((item) => item.direction === "vertical");
   return [
     ...[...across].sort((a, b) =>
       // Items whose tops differ by less than a quarter of their summed heights share a line.
@@ -192,15 +219,31 @@ function padAndMap(
   paddingVertical: number,
   paddingHorizontal: number,
   toOriginal: (padded: Box) => Box
-): Box[] {
-  const directions = lineDirections(rects);
+): DetectedLine[] {
+  const directions = paddingDirections(rects);
   return rects
-    .map((rect, i) =>
-      toOriginal(
-        applyPaddingToRect(rect, width, height, paddingVertical, paddingHorizontal, directions[i])
-      )
-    )
-    .filter((box) => box.width > 5 && box.height > 5);
+    .map((rect, i): DetectedLine => {
+      const direction = directions[i] ?? "horizontal";
+      const padded = applyPaddingToRect(
+        rect,
+        width,
+        height,
+        paddingVertical,
+        paddingHorizontal,
+        direction
+      );
+      return { box: toOriginal(padded), direction };
+    })
+    .filter(({ box }) => box.width > 5 && box.height > 5);
+}
+
+/**
+ * Lines for boxes that carry no direction, such as the document pipeline's:
+ * the page rule ({@link lineDirections}) decides.
+ */
+export function pageLines(boxes: readonly Box[]): DetectedLine[] {
+  const directions = lineDirections(boxes);
+  return boxes.map((box, i) => ({ box, direction: directions[i] ?? "horizontal" }));
 }
 
 /**
@@ -216,7 +259,7 @@ export function extractBoxesFromContours(
   minBoxArea: number,
   paddingVertical: number,
   paddingHorizontal: number
-): Box[] {
+): DetectedLine[] {
   const rects: Box[] = [];
 
   // iterate() hands out a new cv.Mat per contour that neither the GC nor
@@ -249,7 +292,7 @@ export function extractBoxesFromRegions(
   originalHeight: number,
   paddingVertical: number,
   paddingHorizontal: number
-): Box[] {
+): DetectedLine[] {
   const rects = regions.map(({ bbox }) => ({
     x: bbox.x0,
     y: bbox.y0,

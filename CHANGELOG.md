@@ -14,14 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   strip and read nothing, so the default strategy returned empty text. Each
   column is now read on its own, turned upright, and `recognize()` puts the
   columns after any horizontal lines, from the right, as the document
-  pipeline does. This needs a page of three or more columns that hold most
-  of the text: one or two columns, and a vertical line beside horizontal
-  text, are still padded as horizontal text and read as nothing.
+  pipeline does.
+- **Short vertical lines:** one or two columns, a vertical title beside
+  horizontal lines, and a Latin word set sideways were padded as horizontal
+  text, into a box several times wider than the line, and read as nothing
+  or with letters missing. Detection now takes a box at least four times
+  taller than wide for a vertical line on any page; before, it needed three
+  such lines holding most of the text. A lone column of two characters is
+  still lost, because single glyphs such as a thin "j" reach its shape.
 
 ### Changed
 
 - **`detect()` returns boxes in reading order:** lines from the top, each
-  left to right, then the columns of a vertical page from the right. Before,
+  left to right, then vertical lines as columns from the right. Before,
   the order was the detector's own, bottom to top, so `detect()` followed by
   `recognizeBoxes()` read a page backwards.
 

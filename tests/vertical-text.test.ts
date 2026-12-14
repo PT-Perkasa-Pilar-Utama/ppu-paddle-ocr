@@ -3,25 +3,33 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import type { RecognitionResult } from "../src/core/base-recognition.service.js";
+import type { LineDirection } from "../src/core/detection/box-geometry.js";
 import { inReadingOrder } from "../src/core/detection/box-geometry.js";
 import { groupBoxesIntoLines, groupResultsByLine } from "../src/core/recognition/line-grouping.js";
+import type { DirectedResult } from "../src/core/recognition/line-grouping.js";
 import type { Box } from "../src/interface.js";
 import { PaddleOcrService } from "../src/processor/paddle-ocr.service.js";
 
 /** A vertical page: four 40 x 200 columns, the first read on the right. */
 const COLUMNS: Box[] = [280, 210, 140, 70].map((x) => ({ x, y: 40, width: 40, height: 200 }));
-const result = (text: string, box: Box): RecognitionResult => ({ text, box, confidence: 1 });
+const vertical = (box: Box) => ({ box, direction: "vertical" as LineDirection });
+const horizontal = (box: Box) => ({ box, direction: "horizontal" as LineDirection });
+const result = (text: string, box: Box, direction: LineDirection): DirectedResult => ({
+  text,
+  box,
+  confidence: 1,
+  direction,
+});
 
 describe("reading order without a model", () => {
-  test("a vertical page reads as columns from the right", () => {
+  test("vertical lines read as columns from the right", () => {
     const shuffled = [COLUMNS[2], COLUMNS[0], COLUMNS[3], COLUMNS[1]] as Box[];
-    expect(inReadingOrder(shuffled.map((box) => ({ box }))).map(({ box }) => box)).toEqual(COLUMNS);
+    expect(inReadingOrder(shuffled.map(vertical)).map(({ box }) => box)).toEqual(COLUMNS);
   });
 
   test("a horizontal title comes before the columns", () => {
     const title = { x: 60, y: 0, width: 260, height: 30 };
-    const order = inReadingOrder([...COLUMNS, title].reverse().map((box) => ({ box })));
+    const order = inReadingOrder([...COLUMNS.map(vertical), horizontal(title)].reverse());
     expect(order.map(({ box }) => box)).toEqual([title, ...COLUMNS]);
   });
 
@@ -31,31 +39,43 @@ describe("reading order without a model", () => {
       { x: 0, y: 50, width: 150, height: 20 },
       { x: 0, y: 0, width: 300, height: 20 },
     ];
-    expect(inReadingOrder(boxes.map((box) => ({ box }))).map(({ box }) => box.y)).toEqual([
-      0, 50, 52,
-    ]);
+    expect(inReadingOrder(boxes.map(horizontal)).map(({ box }) => box.y)).toEqual([0, 50, 52]);
   });
 
   test("grouped results put each column on a line of its own", () => {
     const grouped = groupResultsByLine(
-      ["A", "B", "C", "D"].map((text, i) => result(text, COLUMNS[i] as Box)).reverse()
+      ["A", "B", "C", "D"].map((text, i) => result(text, COLUMNS[i] as Box, "vertical")).reverse()
     );
     expect(grouped.text).toBe("A\nB\nC\nD");
   });
 
   test("columns stay columns when the confidence filter dropped one", () => {
-    const kept = ["A", "B"].map((text, i) => result(text, COLUMNS[i] as Box));
-    expect(groupResultsByLine(kept, true).text).toBe("A\nB");
+    const kept = ["A", "B"].map((text, i) => result(text, COLUMNS[i] as Box, "vertical"));
+    expect(groupResultsByLine(kept).text).toBe("A\nB");
   });
 
   test("columns are never merged into one crop", () => {
-    const lines = groupBoxesIntoLines(COLUMNS.map((box, index) => ({ box, index })));
+    const lines = groupBoxesIntoLines(COLUMNS.map((box, index) => ({ ...vertical(box), index })));
     expect(lines.map((line) => line.map(({ index }) => index))).toEqual([[0], [1], [2], [3]]);
   });
 
-  test("fewer than three tall boxes are not a vertical page", () => {
-    const digits = [0, 30].map((x) => ({ box: { x, y: 0, width: 10, height: 30 }, index: x }));
-    expect(groupBoxesIntoLines(digits)).toHaveLength(1);
+  test("a column beside a horizontal line is not merged into it", () => {
+    const line = { ...horizontal({ x: 0, y: 40, width: 400, height: 36 }), index: 0 };
+    const column = { ...vertical({ x: 500, y: 30, width: 45, height: 150 }), index: 1 };
+    expect(groupBoxesIntoLines([line, column])).toEqual([[line], [column]]);
+  });
+
+  // With little horizontal padding a lone digit stays tall; detection called
+  // it horizontal, so it stays in its line and in place.
+  test("a tall box detection called horizontal stays in its line", () => {
+    const word = { ...horizontal({ x: 0, y: 40, width: 200, height: 36 }), index: 0 };
+    const digit = { ...horizontal({ x: 230, y: 38, width: 18, height: 40 }), index: 1 };
+    expect(groupBoxesIntoLines([digit, word])).toEqual([[word, digit]]);
+    const grouped = groupResultsByLine([
+      result("0", digit.box, "horizontal"),
+      result("Kembalian", word.box, "horizontal"),
+    ]);
+    expect(grouped.text).toBe("Kembalian 0");
   });
 });
 
@@ -77,6 +97,23 @@ describe("vertical Chinese with the default model", () => {
       const { text } = await service.recognize(page, { strategy, noCache: true });
       expect({ strategy, text }).toEqual({ strategy, text: POEM });
     }
+  }, 60_000);
+
+  // Fewer than three columns, or a column beside horizontal lines, were
+  // padded as horizontal text and read as nothing.
+  test("two columns alone, and a vertical title beside lines", async () => {
+    const two = await Bun.file(
+      `${import.meta.dir}/fixtures/vertical-two-columns.png`
+    ).arrayBuffer();
+    expect((await service.recognize(two, { noCache: true })).text).toBe(
+      POEM.split("\n").slice(0, 2).join("\n")
+    );
+    const titled = await Bun.file(
+      `${import.meta.dir}/fixtures/vertical-title-beside-lines.png`
+    ).arrayBuffer();
+    expect((await service.recognize(titled, { noCache: true })).text).toBe(
+      `${POEM.split("\n").slice(0, 2).join("")}\n${POEM.split("\n").slice(2).join("")}\n\u9759\u591c\u601d`
+    );
   }, 60_000);
 
   test("detect() gives boxes in reading order, for recognizeBoxes()", async () => {

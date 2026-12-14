@@ -12,6 +12,7 @@ import {
   inReadingOrder,
   resolveMaxSideLength,
 } from "./detection/box-geometry.js";
+import type { DetectedLine } from "./detection/box-geometry.js";
 import { imageToTensor, tensorToCanvas } from "./detection/image-tensor.js";
 
 /**
@@ -81,6 +82,14 @@ export class BaseDetectionService {
    * @param image ArrayBuffer of the image or platform-specific Canvas
    */
   async run(image: ArrayBuffer | CoreCanvas): Promise<Box[]> {
+    return (await this.runLines(image)).map(({ box }) => box);
+  }
+
+  /**
+   * Detects text lines, in reading order, each with the direction decided on
+   * its box before padding.
+   */
+  async runLines(image: ArrayBuffer | CoreCanvas): Promise<DetectedLine[]> {
     this.log("Starting text detection process");
 
     try {
@@ -102,9 +111,8 @@ export class BaseDetectionService {
       }
 
       // The detector finds boxes bottom to top; callers get them in reading order.
-      const detectedBoxes = inReadingOrder(
-        this.postprocessDetection(detection, input).map((box) => ({ box }))
-      ).map(({ box }) => box);
+      const lines = inReadingOrder(this.postprocessDetection(detection, input));
+      const detectedBoxes = lines.map(({ box }) => box);
 
       if (this.debugging.debug && this.debugging.debugFolder && this.lastDetectionCanvas) {
         // A debug dump is an observation, not a step: a read-only filesystem or
@@ -119,7 +127,7 @@ export class BaseDetectionService {
 
       this.log(`Detected ${detectedBoxes.length} text boxes in image`);
 
-      return detectedBoxes;
+      return lines;
     } catch (error) {
       console.error(
         "Error during text detection:",
@@ -217,7 +225,7 @@ export class BaseDetectionService {
     minBoxAreaOnPadded: number = this.options.minimumAreaThreshold ?? 50,
     paddingVertical: number = this.options.paddingVertical || 0.4,
     paddingHorizontal: number = this.options.paddingHorizontal || 0.6
-  ): Box[] {
+  ): DetectedLine[] {
     this.log("Post-processing detection results...");
 
     const { width, height, resizeRatio, originalWidth, originalHeight } = input;
@@ -274,7 +282,7 @@ export class BaseDetectionService {
     minBoxAreaOnPadded: number,
     paddingVertical: number,
     paddingHorizontal: number
-  ): Box[] {
+  ): DetectedLine[] {
     // SAFETY: this method only runs on the opencv branch of
     // postprocessDetection, which tests platform.imageProcessor first.
     const ip = this.platform.imageProcessor as NonNullable<typeof this.platform.imageProcessor>;
@@ -336,7 +344,7 @@ export class BaseDetectionService {
     minBoxAreaOnPadded: number,
     paddingVertical: number,
     paddingHorizontal: number
-  ): Box[] {
+  ): DetectedLine[] {
     // Match the OpenCV path: cv.findContours treats any nonzero pixel as
     // foreground, so binarize at >0 instead of >127 - thresholding at 0.5
     // probability erases weak detections the OpenCV engine keeps.
