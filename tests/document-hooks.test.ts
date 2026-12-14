@@ -3,7 +3,6 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { RecognitionResult } from "../src/core/base-recognition.service.js";
 import type { DocumentTextLine } from "../src/core/document/hooks.js";
 import type { DocumentTextSource } from "../src/core/document/pipeline.js";
 import { DocumentPipeline } from "../src/core/document/pipeline.js";
@@ -54,9 +53,14 @@ function source(read: Box[][]): DocumentTextSource {
     detect: async () => {
       throw new Error("the detector ran");
     },
-    read: async (_canvas, boxes): Promise<RecognitionResult[]> => {
-      read.push([...boxes]);
-      return boxes.map((b) => ({ text: "recognized", confidence: 0.9, box: b }));
+    read: async (_canvas, lines) => {
+      read.push(lines.map(({ box }) => box));
+      return lines.map(({ box, direction }) => ({
+        text: "recognized",
+        confidence: 0.9,
+        box,
+        direction,
+      }));
     },
   };
 }

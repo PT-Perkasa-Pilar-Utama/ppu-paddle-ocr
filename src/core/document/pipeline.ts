@@ -16,7 +16,11 @@ import type { CoreCanvas, PlatformProvider } from "../platform.js";
 import type { TableStructure } from "../table/structure.js";
 import type { TableReader } from "../table/table.service.js";
 import type { UnwarpResult } from "../unwarping/unwarping.service.js";
-import { assembleBlocks, moveBlock } from "./assemble.js";
+import { lineDirections } from "../detection/box-geometry.js";
+import type { DetectedLine, LineDirection } from "../detection/box-geometry.js";
+import { toRecognitionResult } from "../recognition/line-grouping.js";
+import type { DirectedResult } from "../recognition/line-grouping.js";
+import { assembleBlocks, moveBlock, verticalItems } from "./assemble.js";
 import { labelPageNumbers } from "./furniture.js";
 import { holdsCentre, shareInside } from "./geometry.js";
 import type { DocumentTextLine, TextLinesContext } from "./hooks.js";
@@ -56,14 +60,14 @@ export type DocumentStages = {
 export type DocumentTextSource = {
   /** The service's unwarping stage; null when this call does not use it. */
   unwarp: (canvas: CoreCanvas) => Promise<UnwarpResult | null>;
-  /** Find the text boxes on an upright page. */
-  detect: (canvas: CoreCanvas) => Promise<Box[]>;
-  /** Recognize the text in `boxes`, in reading order. */
+  /** Find the text lines on an upright page, each with its direction. */
+  detect: (canvas: CoreCanvas) => Promise<DetectedLine[]>;
+  /** Recognize the text of `lines`, in reading order, keeping each line's direction. */
   read: (
     canvas: CoreCanvas,
-    boxes: readonly Box[],
+    lines: readonly DetectedLine[],
     hooks: RecognitionHooks
-  ) => Promise<RecognitionResult[]>;
+  ) => Promise<DirectedResult[]>;
   /**
    * Text with known positions, such as a PDF's text layer, or null. A page
    * with known text is already upright and flat.
@@ -117,6 +121,14 @@ function isKnown(box: Box, known: readonly RecognitionResult[]): boolean {
 }
 
 /** Lines from a caller need a box of finite numbers, and a confidence with their text. */
+/** Items with the direction the page rule gives their boxes. */
+function withPageDirections<T extends { box: Box }>(
+  items: readonly T[]
+): (T & { direction: LineDirection })[] {
+  const directions = lineDirections(items.map((item) => item.box));
+  return items.map((item, i) => ({ ...item, direction: directions[i] ?? "horizontal" }));
+}
+
 function checkLines(lines: readonly DocumentTextLine[]): void {
   for (const line of lines) {
     const { box } = line;
@@ -189,14 +201,23 @@ export class DocumentPipeline {
       }
     }
 
-    const items = [...text.map((item) => ({ ...item, kind: "text" as const })), ...inline];
+    const textItems = text.map((item) => ({ ...toRecognitionResult(item), kind: "text" as const }));
+    const items = [...textItems, ...inline];
+    // A line detection found vertical stays vertical, beside horizontal text
+    // too; the page rule still decides for the rest, as it did for all.
+    const vertical = new Set([
+      ...textItems.filter((_, i) => text[i]?.direction === "vertical"),
+      ...verticalItems(items),
+    ]);
     // Tables without lines that layout did not find, from where their words are.
     const textTables = tables ? findTextTables(regions, items) : [];
     for (const table of textTables) tableReadings.set(table.region, table.structure);
-    const assembled = assembleBlocks(withTextTables(regions, textTables), items, {
-      tables: tableReadings,
-      formulas: formulaReadings,
-    });
+    const assembled = assembleBlocks(
+      withTextTables(regions, textTables),
+      items,
+      { tables: tableReadings, formulas: formulaReadings },
+      vertical
+    );
     const blocks = labelPageNumbers(assembled, page.canvas);
     return {
       markdown: blocksToMarkdown(blocks, options.includeFurniture),
@@ -288,22 +309,29 @@ export class DocumentPipeline {
     page: TextLinesContext,
     source: DocumentTextSource,
     options: RecognizeDocumentOptions
-  ): Promise<RecognitionResult[]> {
+  ): Promise<DirectedResult[]> {
     const { formulasRead } = page;
-    const known = (source.known ?? []).filter(
-      (item) => !formulasRead.some((box) => isInFormula(item, box))
+    const known = withPageDirections(
+      (source.known ?? []).filter((item) => !formulasRead.some((box) => isInFormula(item, box)))
     );
     const canvas = this.hideBoxes(page.canvas, formulasRead);
-    const found: readonly DocumentTextLine[] = options.textLines
-      ? await options.textLines({ ...page, canvas })
-      : (await source.detect(canvas)).map((box) => ({ box }));
-    if (options.textLines) checkLines(found);
+    // A caller's lines carry no direction, so the page rule decides for them.
+    let found: (DocumentTextLine & { direction: LineDirection })[];
+    if (options.textLines) {
+      const given = await options.textLines({ ...page, canvas });
+      checkLines(given);
+      found = withPageDirections(given);
+    } else {
+      found = await source.detect(canvas);
+    }
     // A caller's detector sees the formulas, which are painted over only here.
     const lines = found.filter(
       (line) => !isKnown(line.box, known) && !formulasRead.some((box) => isInFormula(line, box))
     );
-    const given = lines.filter((line): line is RecognitionResult => line.text !== undefined);
-    const boxes = lines.filter((line) => line.text === undefined).map((line) => line.box);
+    const given = lines.filter((line): line is DirectedResult => line.text !== undefined);
+    const boxes = lines
+      .filter((line) => line.text === undefined)
+      .map(({ box, direction }) => ({ box, direction }));
 
     const orientation = pickStage(this.stages.textlineOrientation, "textlineOrientation", options);
     const hooks: RecognitionHooks = orientation

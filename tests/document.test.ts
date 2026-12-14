@@ -61,6 +61,20 @@ describe("document pipeline", () => {
     expect(blocks.some((block) => block.text === "Harbor Survey Report")).toBe(true);
   }, 60_000);
 
+  // Two lines of Li Bai's "Quiet Night Thought" with its title set vertically
+  // beside them. The page rule alone called the title horizontal and joined
+  // it to the first line.
+  test("keeps a vertical title beside horizontal lines on a line of its own", async () => {
+    const { text } = await service.recognizeDocument(
+      await fixture("vertical-title-beside-lines.png")
+    );
+    expect(text.split("\n")).toEqual([
+      "\u5e8a\u524d\u660e\u6708\u5149\u7591\u662f\u5730\u4e0a\u971c",
+      "\u4e3e\u5934\u671b\u660e\u6708\u4f4e\u5934\u601d\u6545\u4e61",
+      "\u9759\u591c\u601d",
+    ]);
+  }, 60_000);
+
   test("turns an upside-down page and returns boxes of the input image", async () => {
     const upright = await platform.canvas.prepareCanvas(page);
     const turned = rotateCanvas(platform, upright, 180);
