@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.12.0] - 2026-12-14
+
+### Changed
+
+- **`detect()` returns boxes in reading order:** lines from the top, each
+  left to right, then vertical lines as columns from the right. Before,
+  the order was the detector's own, bottom to top, so `detect()` followed by
+  `recognizeBoxes()` read a page backwards.
+
 ### Fixed
 
 - **Vertical Chinese and Japanese in `recognize()`:** the `per-line` and
@@ -37,13 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `recognizeDocument()` 92 instead of 11; no lone glyph or receipt line
   changed. `detect()` has no recognizer, so it still returns such a label's
   horizontal box.
-
-### Changed
-
-- **`detect()` returns boxes in reading order:** lines from the top, each
-  left to right, then vertical lines as columns from the right. Before,
-  the order was the detector's own, bottom to top, so `detect()` followed by
-  `recognizeBoxes()` read a page backwards.
 
 ### Security
 
