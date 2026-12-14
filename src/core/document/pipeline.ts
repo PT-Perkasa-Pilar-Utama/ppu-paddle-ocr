@@ -316,28 +316,28 @@ export class DocumentPipeline {
     );
     const canvas = this.hideBoxes(page.canvas, formulasRead);
     // A caller's lines carry no direction, so the page rule decides for them.
-    let found: (DocumentTextLine & { direction: LineDirection })[];
+    let given: DirectedResult[] = [];
+    let toRead: DetectedLine[];
+    const isNew = (line: { box: Box }): boolean =>
+      !isKnown(line.box, known) && !formulasRead.some((box) => isInFormula(line, box));
     if (options.textLines) {
-      const given = await options.textLines({ ...page, canvas });
-      checkLines(given);
-      found = withPageDirections(given);
+      const lines = await options.textLines({ ...page, canvas });
+      checkLines(lines);
+      // A caller's detector sees the formulas, which are painted over only here.
+      const found = withPageDirections(lines).filter(isNew);
+      given = found.filter((line): line is DirectedResult => line.text !== undefined);
+      toRead = found
+        .filter((line) => line.text === undefined)
+        .map(({ box, direction }) => ({ box, direction }));
     } else {
-      found = await source.detect(canvas);
+      toRead = (await source.detect(canvas)).filter(isNew);
     }
-    // A caller's detector sees the formulas, which are painted over only here.
-    const lines = found.filter(
-      (line) => !isKnown(line.box, known) && !formulasRead.some((box) => isInFormula(line, box))
-    );
-    const given = lines.filter((line): line is DirectedResult => line.text !== undefined);
-    const boxes = lines
-      .filter((line) => line.text === undefined)
-      .map(({ box, direction }) => ({ box, direction }));
 
     const orientation = pickStage(this.stages.textlineOrientation, "textlineOrientation", options);
     const hooks: RecognitionHooks = orientation
       ? { alternateCrops: (crops) => orientation.alternates(crops) }
       : {};
-    const read = boxes.length > 0 ? await source.read(canvas, boxes, hooks) : [];
+    const read = toRead.length > 0 ? await source.read(canvas, toRead, hooks) : [];
     // The service puts OCR text in reading order. Known text, such as a PDF's, is already.
     return [...known, ...given, ...read];
   }

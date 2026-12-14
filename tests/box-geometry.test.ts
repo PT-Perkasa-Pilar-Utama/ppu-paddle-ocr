@@ -3,6 +3,7 @@ import { Contours, ImageProcessor, cv } from "ppu-ocv";
 import {
   applyPaddingToRect,
   extractBoxesFromContours,
+  extractBoxesFromRegions,
   lineDirections,
   paddingDirections,
 } from "../src/core/detection/box-geometry.js";
@@ -78,6 +79,18 @@ describe("line directions", () => {
     expect(paddingDirections([rect(0, 12, 43)])).toEqual(["horizontal"]);
     // The page rule alone, which the document pipeline keeps, needs three such lines.
     expect(lineDirections([rect(0, 22, 102)])).toEqual(["horizontal"]);
+  });
+
+  // A column of two characters (24x65 unpadded) has the shape of a lone "1",
+  // so detection keeps both paddings for recognition to choose from.
+  test("a short tall box beside no vertical page is ambiguous, with both paddings", () => {
+    const region = { bbox: { x0: 100, y0: 50, x1: 124, y1: 115 } };
+    const [line] = extractBoxesFromRegions([region], 400, 400, 1, 400, 400, 0.4, 0.6);
+    expect(line).toEqual({
+      box: { x: 61, y: 24, width: 102, height: 117 },
+      direction: "ambiguous",
+      verticalBox: { x: 90, y: 36, width: 44, height: 93 },
+    });
   });
 
   test("a vertical line is padded from its width, along and across", () => {
