@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   taller than wide for a vertical line on any page; before, it needed three
   such lines holding most of the text. A lone column of two characters is
   still lost, because single glyphs such as a thin "j" reach its shape.
+- **Vertical lines in `recognizeDocument()`:** a vertical line the page rule
+  did not count, such as a title beside horizontal lines, was joined to the
+  horizontal line level with it. Lines the pipeline detects keep the
+  direction detection decided; lines from a PDF text layer or a `textLines`
+  hook still follow the page rule, because a one-letter word box there is
+  as tall as a column.
 
 ### Changed
 

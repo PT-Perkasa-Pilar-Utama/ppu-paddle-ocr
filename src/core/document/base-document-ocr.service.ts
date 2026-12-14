@@ -3,11 +3,7 @@
 
 import type { InferenceSession } from "onnxruntime-common";
 import { DEFAULT_RECOGNITION_OPTIONS } from "../../constants.js";
-import type {
-  BatchRecognizeDocumentOptions,
-  Box,
-  RecognizeDocumentOptions,
-} from "../../interface.js";
+import type { BatchRecognizeDocumentOptions, RecognizeDocumentOptions } from "../../interface.js";
 import type { BatchRecognizeInput, ResourceLoader } from "../base-paddle-ocr.service.js";
 import { BasePaddleOcrService } from "../base-paddle-ocr.service.js";
 import type { BaseDetectionService } from "../base-detection.service.js";
@@ -16,6 +12,8 @@ import type {
   RecognitionHooks,
   RecognitionResult,
 } from "../base-recognition.service.js";
+import type { DetectedLine } from "../detection/box-geometry.js";
+import type { DirectedResult } from "../recognition/line-grouping.js";
 import { dropNoise } from "../recognition/noise.js";
 import type { BatchItemResult } from "../batch.js";
 import { collectBatch, streamBatch } from "../batch.js";
@@ -261,8 +259,8 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
       {
         known,
         unwarp: (page) => this.runUnwarping(page, options?.unwarp),
-        detect: (page) => this.requireReaders().detector.run(page),
-        read: (page, boxes, hooks) => this.readDocumentText(page, boxes, hooks),
+        detect: (page) => this.requireReaders().detector.runLines(page),
+        read: (page, lines, hooks) => this.readDocumentText(page, lines, hooks),
       },
       options
     );
@@ -275,24 +273,24 @@ export abstract class BaseDocumentOcrService extends BasePaddleOcrService {
    */
   private async readDocumentText(
     canvas: CoreCanvas,
-    boxes: readonly Box[],
+    lines: readonly DetectedLine[],
     hooks: RecognitionHooks
-  ): Promise<RecognitionResult[]> {
+  ): Promise<DirectedResult[]> {
     const { scripts } = this.requireDocument();
     const { recognition } = this.options;
     const { recognitor } = this.requireReaders();
-    // recognitor.run takes a mutable list.
-    const lines = [...boxes];
     const dictionary = recognition?.charactersDictionary;
     // Paddle's CTC models read right-to-left text as it looks.
-    const inOrder = (read: RecognitionResult[]): RecognitionResult[] =>
+    const inOrder = (read: DirectedResult[]): DirectedResult[] =>
       read.map((item) => ({ ...item, text: toReadingOrder(item.text) }));
     if (scripts.length === 0) {
-      return inOrder(await recognitor.run(canvas, lines, dictionary, "per-box", undefined, hooks));
+      return inOrder(
+        await recognitor.runLines(canvas, lines, dictionary, "per-box", undefined, hooks)
+      );
     }
     // Noise is dropped after every script has been read: text in a script the
     // main model lacks can look like noise to it.
-    const first = await recognitor.run(
+    const first = await recognitor.runLines(
       canvas,
       lines,
       dictionary,

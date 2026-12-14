@@ -50,8 +50,8 @@ function right(box: Box): number {
   return box.x + box.width;
 }
 
-/** The items that are vertical lines of a vertical page. */
-function verticalItems(items: readonly DocumentItem[]): ReadonlySet<DocumentItem> {
+/** The items that are vertical lines of a vertical page, by the page rule. */
+export function verticalItems(items: readonly DocumentItem[]): ReadonlySet<DocumentItem> {
   const directions = lineDirections(items.map((item) => item.box));
   return new Set(items.filter((_, i) => directions[i] === "vertical"));
 }
@@ -212,12 +212,12 @@ function looseColumnIndex(line: Box, blocks: readonly DocumentBlock[]): number {
 export function assembleBlocks(
   regions: readonly LayoutRegion[],
   items: readonly DocumentItem[],
-  readings: RegionReadings
+  readings: RegionReadings,
+  vertical: ReadonlySet<DocumentItem> = verticalItems(items)
 ): DocumentBlock[] {
   // Inline formulas are items of the text around them, not blocks.
   const containers = regions.filter((region) => region.label !== "inline_formula");
   const { held, loose } = assignItems(containers, items);
-  const vertical = verticalItems(items);
   const blocks = containers.flatMap(
     (region) => buildBlock(region, held.get(region) ?? [], readings, vertical) ?? []
   );

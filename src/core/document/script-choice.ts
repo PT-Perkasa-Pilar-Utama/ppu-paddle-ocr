@@ -77,12 +77,12 @@ export function bestReading<T extends { text: string; confidence: number }>(
  * A low confidence cannot decide which boxes to read again: the default model
  * read Russian capitals as Latin letters that look the same, at 0.96.
  */
-export async function readWithScripts(
+export async function readWithScripts<T extends RecognitionResult>(
   canvas: CoreCanvas,
-  items: readonly RecognitionResult[],
+  items: readonly T[],
   readers: readonly ScriptReader[],
   hooks: RecognitionHooks
-): Promise<RecognitionResult[]> {
+): Promise<T[]> {
   if (items.length === 0) return [];
   const boxes = items.map((item) => item.box);
   const others: RecognitionResult[] = [];
@@ -92,6 +92,7 @@ export async function readWithScripts(
     const same = others.filter(
       (other) => intersectionOverUnion(other.box, item.box) > SAME_TEXT_IOU
     );
-    return { ...bestReading([item, ...same]), box: item.box };
+    const { text, confidence } = bestReading([item, ...same]);
+    return { ...item, text, confidence };
   });
 }
