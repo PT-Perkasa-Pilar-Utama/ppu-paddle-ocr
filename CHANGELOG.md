@@ -9,18 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Two-character vertical labels:** a column of two Chinese or Japanese
-  characters, such as a sign reading "exit", has the shape of a lone "1", so
-  detection padded it as horizontal text and it read as nothing. Such a box
-  is now read turned upright, and it is a vertical line when that reading
-  has two or more CJK characters. On 180 rendered labels, alone and beside
-  horizontal lines, `recognize()` read 101 instead of 5 and
-  `recognizeDocument()` 92 instead of 11; no lone glyph or receipt line
-  changed. `detect()` has no recognizer, so it still returns such a label's
-  horizontal box.
-
-### Fixed
-
 - **Vertical Chinese and Japanese in `recognize()`:** the `per-line` and
   `cross-line` strategies joined the columns of a vertical page into one
   strip and read nothing, so the default strategy returned empty text. Each
@@ -40,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   direction detection decided; lines from a PDF text layer or a `textLines`
   hook still follow the page rule, because a one-letter word box there is
   as tall as a column.
+- **Two-character vertical labels:** a column of two Chinese or Japanese
+  characters, such as a sign reading "exit", has the shape of a lone "1", so
+  detection padded it as horizontal text and it read as nothing. Such a box
+  is now read turned upright, and it is a vertical line when that reading
+  has two or more CJK characters. On 180 rendered labels, alone and beside
+  horizontal lines, `recognize()` read 101 instead of 5 and
+  `recognizeDocument()` 92 instead of 11; no lone glyph or receipt line
+  changed. `detect()` has no recognizer, so it still returns such a label's
+  horizontal box.
 
 ### Changed
 
