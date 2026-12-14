@@ -93,6 +93,14 @@ describe("line directions", () => {
     });
   });
 
+  // Padded as a vertical line, a 2x4 box is 4 px wide and would be dropped,
+  // so it is only a horizontal line.
+  test("a tall box too thin to keep as a vertical line stays horizontal", () => {
+    const region = { bbox: { x0: 100, y0: 100, x1: 102, y1: 104 } };
+    const [line] = extractBoxesFromRegions([region], 400, 400, 1, 400, 400, 0.4, 0.6);
+    expect(line?.direction).toBe("horizontal");
+  });
+
   test("a vertical line is padded from its width, along and across", () => {
     const column = { x: 400, y: 100, width: 60, height: 600 };
     expect(applyPaddingToRect(column, 1000, 1000, 0.4, 0.6, "vertical")).toEqual({
