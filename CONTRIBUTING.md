@@ -118,7 +118,7 @@ All of the following must pass before a PR can be merged. CI enforces them autom
 ### File size
 
 No TypeScript file may exceed **300 lines of code** (blank lines and comments
-excluded). The `max-lines` oxlint rule enforces this as an error, so
+excluded). The `max-lines` lint rule enforces this as an error, so
 `bun run lint` fails on any `.ts` file that crosses the cap. When a file grows
 past it, split the logic into focused modules - extract pure helpers into a
 sibling file (e.g. the recognition service's CTC decoding, image-tensor, and

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Tooling moved to Bun 1.5.0.** `bun check`, `bun lint` and `bun fmt` replace
+  `tsc --noEmit`, oxlint and oxfmt in the scripts and the commit hook, with the
+  same rules and format options. The published `.d.ts` files still come from
+  `tsc`. CI and the serve images pin Bun 1.5.0.
+
 ## [6.12.0] - 2026-12-14
 
 ### Changed

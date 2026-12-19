@@ -9,7 +9,7 @@ WORKDIR /app
 # pulls onnxruntime-node + ppu-ocv from the root node_modules.
 # Library runtime deps only: ppu-ocv (a prod dep) plus onnxruntime-node, which
 # is a peer/dev dep so we add it explicitly. --production drops the heavy
-# build/test devDeps (typescript, the native tsgo compiler, oxlint, ...).
+# build/test devDeps (typescript, lefthook, ...).
 COPY package.json bun.lock ./
 # --ignore-scripts skips the root `prepare: lefthook install` (lefthook is a devDep, absent in
 # --production); the onnxruntime native binary is then built via `bun pm trust`.

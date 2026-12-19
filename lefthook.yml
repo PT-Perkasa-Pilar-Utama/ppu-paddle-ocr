@@ -9,14 +9,14 @@ pre-commit:
   commands:
     format:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs}"
-      # oxfmt ignores the vendored plugin and exits non-zero when every file it
+      # bun fmt skips the vendored plugin and exits non-zero when every file it
       # is given is ignored, so a commit that stages only plugin files fails.
       exclude:
         - "tools/oxlint/anti-slop/**"
       # Check mode on the staged files only. Formatting in place and
       # re-staging would sweep a partially staged file's unstaged hunks into
       # the commit, so the hook asks for `bun run fmt:fix` instead.
-      run: bunx oxfmt --check {staged_files}
+      run: bun fmt --no-script --check {staged_files}
       fail_text: "Unformatted staged files. Run `bun run fmt:fix` and re-stage."
     lint:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs}"
