@@ -92,7 +92,7 @@
     "@embedpdf/pdfium": "^2.15.1",
     "@napi-rs/canvas": "^1.0.8",
     "@oxlint/plugins": "1.83.0",
-    "@types/bun": "^1.4.2",
+    "@types/bun": "^1.5.0",
     "@types/uglify-js": "^3.17.5",
     "canvas": "^3.2.3",
     "fast-check": "^4.9.0",
