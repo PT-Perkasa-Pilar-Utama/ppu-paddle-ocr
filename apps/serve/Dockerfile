@@ -3,7 +3,7 @@
 #   docker build -f apps/serve/Dockerfile -t ppu-paddle-ocr-serve .
 
 # ---- dependencies ----
-FROM oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895 AS deps
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS deps
 WORKDIR /app
 # Library (root) deps - the serve app imports ppu-paddle-ocr from source, which
 # pulls onnxruntime-node + ppu-ocv from the root node_modules.
@@ -22,7 +22,7 @@ COPY apps/serve/package.json apps/serve/bun.lock apps/serve/
 RUN cd apps/serve && bun install --production
 
 # ---- runtime ----
-FROM oven/bun:1.4.2-slim@sha256:cb3bbbb08e13a4a2ff400f24c7a2a1d5efa83f6ef8544d52d95a519631e2fc61 AS runtime
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS runtime
 WORKDIR /app
 
 # OCI metadata - without these the ghcr package inherits the base image's

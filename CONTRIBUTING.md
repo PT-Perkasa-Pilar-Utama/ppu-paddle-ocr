@@ -36,10 +36,10 @@ Thank you for taking the time to contribute. This document covers how to set up 
 
 The recommended development environment is Linux-based. macOS works fine too; Windows users may encounter path differences in some scripts.
 
-Bun is the primary runtime and package manager. Every CI workflow pins Bun at **1.4.2**; versions before 1.3.14 carried test-runner bugs that produced false failures on Linux. Use the same version locally:
+Bun is the primary runtime and package manager. Every CI workflow pins Bun at **1.5.0**; versions before 1.3.14 carried test-runner bugs that produced false failures on Linux. Use the same version locally:
 
 ```bash
-curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.2"
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.5.0"
 ```
 
 Git hooks are managed by [lefthook](https://lefthook.dev) (`lefthook.yml`) and installed by `bun install`. Before every commit they check formatting of the staged files, lint, type-check, and confirm `package.json` and `jsr.json` carry the same version; the commit message must be `type: description` with one of the listed types. Unformatted files are rejected rather than rewritten, so run `bun run fmt:fix` and re-stage. If you cloned before the move from Husky, the first `bun install` resets `core.hooksPath` for you.

@@ -40,7 +40,7 @@ jobs:
         with:
           # Keep in lockstep with ci.yml: the compiled binaries embed this
           # exact Bun runtime, so it must be a pinned stable release.
-          bun-version: 1.4.2
+          bun-version: 1.5.0
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
