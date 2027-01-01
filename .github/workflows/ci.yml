@@ -75,7 +75,7 @@ jobs:
       # secret (upload-only scope); until it exists the step logs a warning
       # and the badge reads "unknown", but CI stays green.
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -123,7 +123,7 @@ jobs:
       # Fails the run on any vulnerable dependency, blocking the change from
       # merging once this job is a required status check.
       - name: Run osv-scanner
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=./bun.lock
